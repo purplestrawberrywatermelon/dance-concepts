@@ -28,22 +28,35 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    /* One row per participant, keyed by the 5-digit ID (see shared/store.js).
-       - The selection screen creates it once. An ID that already exists cannot be created again.
-       - Any signed-in station can read a row by its ID, and list the newest rows (the result
-         station's search list). A list query must carry limit(300) or less.
-       - Clients cannot edit or delete a row. Stations that add to it (photo and voice,
-         generation) either use the admin SDK from a server, which is not subject to these rules,
-         or get their own update rule added here. */
-    match /participants/{id} {
+    /* Issued IDs (see shared/store.js): one small document per ID. A client may look one up (the
+       transaction checks that it is free) and create it once. It can never be changed or deleted, so
+       an ID is never handed out twice, whatever its participant document is called. */
+    match /ids/{pid} {
+      allow get: if request.auth != null;
+      allow list, update, delete: if false;
+      allow create: if request.auth != null
+        && pid.matches('[1-9][0-9]{4}')
+        && request.resource.data.keys().hasOnly(['createdAt'])
+        && request.resource.data.createdAt == request.time;
+    }
+
+    /* One row per participant.
+       - The selection screen creates it once, in the same transaction that creates ids/<id>.
+         The document is named "<name>_<id>" (or just "<id>") and has an `id` field (shared/naming.js).
+       - TRANSITION: a row without an `id` field, named just by its 5-digit ID, is still accepted while
+         it is not already in ids/ (the page before the rename). Once every screen runs the new page,
+         delete the "old page" branch below.
+       - Any signed-in station can read a row, and list the newest rows (the gallery, the result
+         station's search list). A list query must carry limit(300) or less; "find by id" is a list
+         query with limit(1).
+       - Clients cannot edit or delete a row. Stations that add to it (photo and voice, generation)
+         use the admin SDK from a server, which is not subject to these rules. */
+    match /participants/{docId} {
       allow get: if request.auth != null;
       allow list: if request.auth != null && request.query.limit <= 300;
       allow update, delete: if false;
 
       allow create: if request.auth != null
-        && id.matches('[1-9][0-9]{4}')
-        && request.resource.data.keys().hasOnly(
-             ['name', 'dance', 'hair', 'outfit', 'status', 'createdAt', 'updatedAt'])
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 14
         && request.resource.data.dance is string && request.resource.data.dance.size() <= 20
@@ -51,7 +64,23 @@ service cloud.firestore {
         && request.resource.data.outfit is string && request.resource.data.outfit.size() <= 20
         && request.resource.data.status == 'created'
         && request.resource.data.createdAt == request.time
-        && request.resource.data.updatedAt == request.time;
+        && request.resource.data.updatedAt == request.time
+        && (
+          /* new page: id field, name "<name>_<id>" or "<id>", and the ID was reserved in this transaction */
+          (request.resource.data.keys().hasOnly(
+               ['id', 'name', 'dance', 'hair', 'outfit', 'status', 'createdAt', 'updatedAt'])
+            && request.resource.data.id is string
+            && request.resource.data.id.matches('[1-9][0-9]{4}')
+            && docId.size() <= 120
+            && (docId == request.resource.data.id || docId.matches('.+_' + request.resource.data.id))
+            && existsAfter(/databases/$(database)/documents/ids/$(request.resource.data.id)))
+          ||
+          /* old page */
+          (request.resource.data.keys().hasOnly(
+               ['name', 'dance', 'hair', 'outfit', 'status', 'createdAt', 'updatedAt'])
+            && docId.matches('[1-9][0-9]{4}')
+            && !exists(/databases/$(database)/documents/ids/$(docId)))
+        );
     }
   }
 }
