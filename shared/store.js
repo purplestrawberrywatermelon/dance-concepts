@@ -1,5 +1,7 @@
 /*
-  Participants store. One row per participant, keyed by the 5-digit ID.
+  Participants store. One row per participant. Every row has an `id` field (the 5-digit ID) and
+  lives in a document named "<name>_<id>" (shared/naming.js; rows made before that are named just
+  "<id>"). Issued IDs are also kept one per document in ids/{id}, so an ID is never handed out twice.
 
     DP_STORE.create({ name, dance, hair, outfit })  ->  Promise<{ id }>
     DP_STORE.get(id)                                ->  Promise<row | null>
@@ -13,12 +15,12 @@
 
   Two back ends with the same API:
     firebase  shared/firebase-config.js is filled in (or ?emu=localhost for the
-              Firebase Emulator Suite). Rows live in Firestore at participants/{id}.
+              Firebase Emulator Suite). Rows live in Firestore at participants/{name_id}.
     local     nothing configured. Rows live in this browser's localStorage, so the
               screens can be tried without Firebase. IDs are then only unique
               within this one browser.
 
-  Row fields: name, dance, hair, outfit, status ("created"), createdAt, updatedAt.
+  Row fields: id, name, dance, hair, outfit, status ("created"), createdAt, updatedAt.
   Other stations (photo and voice, generation) add their own fields to the same
   row, found by its ID.
 */
@@ -75,7 +77,7 @@
   function withId(id, d) {
     var t = d.createdAt;
     d.createdAt = t && t.toMillis ? t.toMillis() : Number(t) || 0;
-    d.id = id;
+    d.id = validId(d.id) || id;           /* the id field; rows made before it existed are named by their ID */
     return d;
   }
 
@@ -106,12 +108,19 @@
       return connect().then(function (c) {
         var now = firebase.firestore.FieldValue.serverTimestamp;
         function attempt(left) {
-          var id = randomId(), ref = c.db.collection('participants').doc(id);
+          var id = randomId();
+          var idRef = c.db.collection('ids').doc(id);
+          var oldRef = c.db.collection('participants').doc(id);           /* a row made before ids/ existed */
+          var ref = c.db.collection('participants').doc(window.DP_NAMING.docName(data, id));
           return c.db.runTransaction(function (tx) {
-            return tx.get(ref).then(function (snap) {
-              if (snap.exists) throw new Error('taken');      /* someone already has this ID: pick another */
+            return tx.get(idRef).then(function (taken) {
+              if (taken.exists) throw new Error('taken');                 /* issued already: pick another */
+              return tx.get(oldRef);
+            }).then(function (old) {
+              if (old.exists) throw new Error('taken');
+              tx.set(idRef, { createdAt: now() });
               tx.set(ref, {
-                name: data.name, dance: data.dance, hair: data.hair, outfit: data.outfit,
+                id: id, name: data.name, dance: data.dance, hair: data.hair, outfit: data.outfit,
                 status: 'created', createdAt: now(), updatedAt: now()
               });
             });
@@ -124,9 +133,19 @@
       });
     },
     get: function (id) {
+      /* by the id field; a row made before names were added is found by its document name */
       return connect().then(function (c) {
-        return c.db.collection('participants').doc(id).get();
-      }).then(function (snap) { return snap.exists ? snap.data() : null; });
+        return c.db.collection('participants').where('id', '==', id).limit(1).get().then(function (res) {
+          var hit = null;
+          res.forEach(function (d) { hit = d; });
+          return hit || c.db.collection('participants').doc(id).get();
+        });
+      }).then(function (snap) {
+        if (!snap || !snap.exists) return null;
+        var d = snap.data();
+        if (!d.id) d.id = id;
+        return d;
+      });
     },
     adminShow: {
       watch: function (cb) {
