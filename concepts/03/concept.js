@@ -333,6 +333,7 @@ DP.register({
         '<b class="pg"><input class="pg__in" data-page-in type="text" inputmode="numeric" autocomplete="off" maxlength="3" ' +
           'title="Type a page number" aria-label="Go to page" value="' + this.pad2(DP.state.page + 1) + '"> / ' + DP.t('pages2') + '</b>' +
         '<button data-act="page" data-dir="1" aria-label="Next page">&rarr;</button></div>' +
+      '<p class="admin__note" role="status">Could not save to the cloud yet<small>This device shows your choice. Press Choose videos, then Done again when the connection is back.</small></p>' +
       '<div class="pickbar">' +
         '<p class="pickbar__hint">Tap the videos to show<small><b class="pickbar__n">0</b> selected</small></p>' +
         '<button type="button" class="pickbar__cancel" data-admin-act="cancel">Cancel</button>' +
@@ -571,13 +572,19 @@ DP.register({
       var saved = DP.adminShown();
       if (saved) saved.forEach(function (id) { self.adminPicks[String(id)] = true; });
       this.adminEditing = true;
+      delete root.dataset.adminSave;
       DP.setAdminEdit(true);
     } else if (what === 'cancel') {
       this.adminEditing = false;
       this.adminPicks = {};
       DP.setAdminEdit(false);
     } else if (what === 'done') {
-      DP.writeAdminShow(Object.keys(this.adminPicks));
+      var saving = DP.writeAdminShow(Object.keys(this.adminPicks));
+      delete root.dataset.adminSave;
+      Promise.resolve(saving).then(null, function (e) {
+        if (window.console) console.warn('admin: could not save the chosen videos', e);
+        root.dataset.adminSave = 'failed';
+      });
       this.adminEditing = false;
       this.adminPicks = {};
       DP.setAdminEdit(false);
