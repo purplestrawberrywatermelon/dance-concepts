@@ -83,7 +83,7 @@ DP.register({
         v = root.querySelector('.exbg video');
         if (v) this.play(v, true);
       }
-    } else if (s === 'gallery') {
+    } else if (s === 'gallery' || s === 'admin') {
       var t = this.hotTile && root.contains(this.hotTile) ? this.hotTile : root.querySelector('.tile:hover');
       if (t) this.hearTile(root, t);
     } else if (s === 'thanks') {
@@ -141,6 +141,18 @@ DP.register({
       this.askInit(root, DP);
       return;
     }
+    if (DP.params.s === 'admin') {
+      this.adminEditing = false;
+      this.applyLayout(root);
+      this.paintHearts(root);
+      this.paintAdmin(root);
+      this.bootFirebase(root);
+      if (!this.adminBound) {
+        this.adminBound = true;
+        this.bindAdmin(root, DP);
+      }
+      return;
+    }
     if (DP.params.s !== 'gallery') return;
     this.endVote(root, true);
     this.applyLayout(root);
@@ -157,6 +169,19 @@ DP.register({
     if (DP.params.s === 'result') {
       this.paintHearts(root);
       if (this.db) this.watchVotes(root);
+      return;
+    }
+    if (DP.params.s === 'admin') {
+      this.stageTiles(root);
+      this.syncPageBox(root, DP);
+      this.applyLayout(root);
+      this.paintHearts(root);
+      this.paintAdmin(root);
+      if (this.db) this.watchVotes(root);
+      if (!this.hotTile || !root.contains(this.hotTile)) {
+        this.hotTile = null;
+        root.querySelectorAll('.tile video').forEach(function (v) { v.muted = true; });
+      }
       return;
     }
     if (DP.params.s === 'gallery') {
@@ -290,6 +315,33 @@ DP.register({
         '<p class="vote__thanks" role="status">Thanks! Your votes are in.</p>' +
       '</div></div>';
   },
+
+  /* Staff wall. Same tiles as the gallery, without voting. Until Choose videos
+     is confirmed, every video is shown. Done keeps only the ticked ones. */
+  admin: function (DP) {
+    return '<nav class="nav">' +
+      '<button type="button" class="nav__pick" data-admin-act="choose">Choose videos</button>' +
+      '</nav><div class="body"><div class="wall" data-grid></div>' +
+      '<p class="wall__empty">Videos will appear here<small>as soon as they are ready</small></p>' +
+      '<p class="wall__brand"><span class="brand-dot"></span>The debut wall &mdash; ' + DP.t('total') + ' videos</p>' +
+      '<div class="wall__pager">' +
+        '<span class="wall__layouts wall__sort">' +
+          '<button type="button" data-sort="new" aria-pressed="true">Newest</button>' +
+          '<button type="button" data-sort="liked" aria-pressed="false">Most liked</button>' +
+        '</span>' +
+        '<button data-act="page" data-dir="-1" aria-label="Previous page">&larr;</button>' +
+        '<b class="pg"><input class="pg__in" data-page-in type="text" inputmode="numeric" autocomplete="off" maxlength="3" ' +
+          'title="Type a page number" aria-label="Go to page" value="' + this.pad2(DP.state.page + 1) + '"> / ' + DP.t('pages2') + '</b>' +
+        '<button data-act="page" data-dir="1" aria-label="Next page">&rarr;</button></div>' +
+      '<div class="pickbar">' +
+        '<p class="pickbar__hint">Tap the videos to show<small><b class="pickbar__n">0</b> selected</small></p>' +
+        '<button type="button" class="pickbar__cancel" data-admin-act="cancel">Cancel</button>' +
+        '<button type="button" class="pickbar__ok" data-admin-act="done">Done</button>' +
+      '</div></div>';
+  },
+
+  adminEditing: false,
+  adminPicks: {},
 
   pad2: function (n) { return (n < 10 ? '0' : '') + n; },
 
@@ -453,6 +505,95 @@ DP.register({
       self.togglePick(root, tile.dataset.entry);
     });
     root.addEventListener('pointerdown', function () { if (self.voting) self.armIdle(root); }, true);
+  },
+
+  bindAdmin: function (root, DP) {
+    var self = this;
+    root.addEventListener('focusin', function (ev) {
+      if (root.dataset.screen !== 'admin') return;
+      if (ev.target.matches && ev.target.matches('[data-page-in]')) ev.target.select();
+    });
+    root.addEventListener('input', function (ev) {
+      if (root.dataset.screen !== 'admin') return;
+      if (ev.target.matches && ev.target.matches('[data-page-in]')) ev.target.value = ev.target.value.replace(/\D/g, '');
+    });
+    root.addEventListener('change', function (ev) {
+      if (root.dataset.screen !== 'admin') return;
+      if (ev.target.matches && ev.target.matches('[data-page-in]')) self.jumpPage(root, DP, ev.target);
+    });
+    root.addEventListener('keydown', function (ev) {
+      if (root.dataset.screen !== 'admin') return;
+      if (!ev.target.matches || !ev.target.matches('[data-page-in]')) return;
+      ev.stopPropagation();
+      if (ev.key === 'Enter') { self.jumpPage(root, DP, ev.target); ev.target.blur(); }
+      else if (ev.key === 'Escape') { ev.target.value = self.pad2(DP.state.page + 1); ev.target.blur(); }
+    });
+    root.addEventListener('pointerdown', function () {
+      if (root.dataset.screen !== 'admin') return;
+      self.audioOn = true;
+      if (self.hotTile) self.hearTile(root, self.hotTile);
+    }, true);
+    root.addEventListener('pointerover', function (ev) {
+      if (root.dataset.screen !== 'admin' || ev.pointerType !== 'mouse') return;
+      var tile = ev.target.closest && ev.target.closest('.tile');
+      if (!tile || tile === self.hotTile) return;
+      self.hotTile = tile;
+      self.hearTile(root, tile);
+    });
+    root.addEventListener('pointerout', function (ev) {
+      if (root.dataset.screen !== 'admin') return;
+      var tile = ev.target.closest && ev.target.closest('.tile');
+      if (!tile || self.hotTile !== tile) return;
+      var to = ev.relatedTarget;
+      if (to && tile.contains(to)) return;
+      self.hotTile = null;
+      self.hearTile(root, null);
+    });
+    root.addEventListener('click', function (ev) {
+      if (root.dataset.screen !== 'admin') return;
+      var sortBtn = ev.target.closest && ev.target.closest('.wall__sort [data-sort]');
+      if (sortBtn) { DP.setSort(sortBtn.dataset.sort); return; }
+      var act = ev.target.closest && ev.target.closest('[data-admin-act]');
+      if (act) { self.adminAction(root, DP, act.dataset.adminAct); return; }
+      var tile = ev.target.closest && ev.target.closest('.tile[data-entry]');
+      if (!tile || !self.adminEditing) return;
+      var id = String(tile.dataset.entry);
+      if (self.adminPicks[id]) delete self.adminPicks[id];
+      else self.adminPicks[id] = true;
+      self.paintAdmin(root);
+    });
+  },
+
+  adminAction: function (root, DP, what) {
+    var self = this;
+    if (what === 'choose') {
+      this.adminPicks = {};
+      var saved = DP.adminShown();
+      if (saved) saved.forEach(function (id) { self.adminPicks[String(id)] = true; });
+      this.adminEditing = true;
+      DP.setAdminEdit(true);
+    } else if (what === 'cancel') {
+      this.adminEditing = false;
+      this.adminPicks = {};
+      DP.setAdminEdit(false);
+    } else if (what === 'done') {
+      DP.writeAdminShow(Object.keys(this.adminPicks));
+      this.adminEditing = false;
+      this.adminPicks = {};
+      DP.setAdminEdit(false);
+    }
+  },
+
+  paintAdmin: function (root) {
+    var self = this;
+    var n = Object.keys(this.adminPicks).length;
+    if (this.adminEditing) root.dataset.pick = 'on';
+    else delete root.dataset.pick;
+    root.querySelectorAll('.tile[data-entry]').forEach(function (t) {
+      t.classList.toggle('is-picked', !!(self.adminEditing && self.adminPicks[String(t.dataset.entry)]));
+    });
+    var out = root.querySelector('.pickbar__n');
+    if (out) out.textContent = String(n);
   },
 
   /* ---------- votes ----------

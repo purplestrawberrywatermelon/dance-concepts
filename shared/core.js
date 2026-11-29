@@ -25,6 +25,7 @@
 
   URL: index.html                         selection, then ?s=thanks
        index.html?s=gallery               vote on other videos
+       index.html?s=admin                 staff wall: only the videos chosen here
        index.html?s=mine                  result station: search by ID or name, then
                                           that person's video and download QR
                                           (&id=12345 opens directly, &demo=1 uses the
@@ -55,7 +56,7 @@
 
   var P = {
     c: (q.get('c') || '03').replace(/[^0-9]/g, '').padStart(2, '0'),
-    s: ['setup', 'thanks', 'result', 'gallery', 'mine'].indexOf(q.get('s')) >= 0 ? q.get('s') : 'setup',
+    s: ['setup', 'thanks', 'result', 'gallery', 'mine', 'admin'].indexOf(q.get('s')) >= 0 ? q.get('s') : 'setup',
     isStatic: q.get('static') === '1',
     quiet: q.get('quiet') === '1' || q.get('static') === '1',
     auto: q.get('auto') === '1'
@@ -130,7 +131,7 @@
       case 'page2': return pad(S.page + 1);
       case 'pages': return pages;
       case 'pages2': return pad(pages);
-      case 'total': return D.gallery.length;
+      case 'total': return (P.s === 'admin' ? wallList().length : D.gallery.length);
       case 'stepno': return { pick: '1', style: '2', name: '3' }[S.step];
     }
     var parts = key.split('.');
@@ -236,7 +237,7 @@
     /* Lets a concept scale a big name so long names still fit. */
     root.style.setProperty('--name-len', Math.max(4, S.name.trim().length));
     if (P.s === 'result') root.dataset.phase = S.phase;
-    if (P.s === 'gallery') root.dataset.page = S.page + 1;
+    if (P.s === 'gallery' || P.s === 'admin') root.dataset.page = S.page + 1;
 
     root.querySelectorAll('[data-act="dance"],[data-act="hair"],[data-act="outfit"]').forEach(function (el) {
       var on = S[el.dataset.act] === el.dataset.id;
@@ -361,7 +362,7 @@
   /* ---------- gallery ---------- */
   var turning = false;
 
-  function pageCount() { return Math.max(1, Math.ceil(D.gallery.length / PER_PAGE)); }
+  function pageCount() { return Math.max(1, Math.ceil(wallList().length / PER_PAGE)); }
 
   /* ---------- live gallery ----------
      With Firebase on, the wall is not the example list in data.js but the
@@ -377,7 +378,7 @@
   var liveOn = false;
 
   function liveWanted() {
-    return P.s === 'gallery' && !P.isStatic && q.get('live') !== '0' &&
+    return (P.s === 'gallery' || P.s === 'admin') && !P.isStatic && q.get('live') !== '0' &&
       !!window.DP_STORE && DP_STORE.mode === 'firebase';
   }
 
@@ -450,7 +451,7 @@
     Array.prototype.push.apply(D.gallery, list);
     S.page = Math.max(0, Math.min(pageCount() - 1, S.page));
     patchGrid();
-    root.dataset.wall = D.gallery.length ? 'full' : 'empty';
+    root.dataset.wall = (P.s === 'admin' ? wallList() : D.gallery).length ? 'full' : 'empty';
     apply();
   }
 
@@ -478,18 +479,59 @@
     });
   }
 
+  /* Staff wall. Nothing saved yet means ?s=admin shows every video. After
+     Choose videos, dp-admin-show is the only videos that stay. Choosing again
+     (adminEdit) shows the full list so the ticks can change. The public
+     gallery never reads this. */
+  var adminEdit = false;
+  var adminShow = null;
+
+  function loadAdminIds() {
+    adminShow = null;
+    try {
+      var raw = localStorage.getItem('dp-admin-show');
+      if (raw == null) return;
+      var v = JSON.parse(raw);
+      if (Array.isArray(v)) adminShow = v.map(function (id) { return String(id); });
+    } catch (e) { adminShow = null; }
+  }
+
+  function wallList() {
+    var list = ordered();
+    if (P.s !== 'admin' || adminEdit || adminShow == null) return list;
+    var keep = {};
+    adminShow.forEach(function (id) { keep[id] = true; });
+    return list.filter(function (e) { return keep[String(e.entry)]; });
+  }
+
+  DP.adminShown = function () { return adminShow ? adminShow.slice() : null; };
+  DP.writeAdminShow = function (ids) {
+    adminShow = (ids || []).map(function (id) { return String(id); });
+    try { localStorage.setItem('dp-admin-show', JSON.stringify(adminShow)); } catch (e) { /* ignore */ }
+  };
+  DP.setAdminEdit = function (on) {
+    adminEdit = !!on;
+    if (P.s !== 'admin') return;
+    S.page = 0;
+    fillGrid();
+    root.dataset.wall = wallList().length ? 'full' : 'empty';
+    apply();
+  };
+
   DP.getSort = function () { return sortMode; };
   DP.setSort = function (mode, keepPage) {
     sortMode = mode === 'liked' ? 'liked' : 'new';
-    try { sessionStorage.setItem('dp-gallery-sort', sortMode); } catch (e) { /* ignore */ }
-    if (P.s !== 'gallery') return;
+    if (P.s === 'gallery') {
+      try { sessionStorage.setItem('dp-gallery-sort', sortMode); } catch (e) { /* ignore */ }
+    }
+    if (P.s !== 'gallery' && P.s !== 'admin') return;
     if (!keepPage) S.page = 0;
     fillGrid();
     apply();
   };
 
   function tilesHTML(page) {
-    var items = ordered().slice(page * PER_PAGE, page * PER_PAGE + PER_PAGE);
+    var items = wallList().slice(page * PER_PAGE, page * PER_PAGE + PER_PAGE);
     var out = '';
     for (var i = 0; i < PER_PAGE; i++) {
       var e = items[i];
@@ -626,7 +668,10 @@
     turning = false;
     delete root.dataset.turn;
     root.innerHTML = concept[P.s](DP);
-    if (P.s === 'gallery') { fillGrid(); root.dataset.wall = D.gallery.length ? 'full' : 'empty'; }
+    if (P.s === 'gallery' || P.s === 'admin') {
+      fillGrid();
+      root.dataset.wall = (P.s === 'admin' ? wallList() : D.gallery).length ? 'full' : 'empty';
+    }
     addSoundButton();
     apply();
     if (concept.init) concept.init(root, DP);
@@ -642,7 +687,7 @@
       root.dataset.turn = 'in';
       later(function () { delete root.dataset.turn; }, (concept.turn || { 'in': 600 })['in']);
     }
-    if (P.s === 'gallery') startLive();
+    if (P.s === 'gallery' || P.s === 'admin') startLive();
   }
   DP.render = render;
 
@@ -693,8 +738,8 @@
       if (ev.key === 'Enter') act('create');
       return;
     }
-    if (P.s === 'gallery' && ev.key === 'ArrowRight') turn(1);
-    if (P.s === 'gallery' && ev.key === 'ArrowLeft') turn(-1);
+    if ((P.s === 'gallery' || P.s === 'admin') && ev.key === 'ArrowRight') turn(1);
+    if ((P.s === 'gallery' || P.s === 'admin') && ev.key === 'ArrowLeft') turn(-1);
     if (P.s === 'result' && (ev.key === 'r' || ev.key === 'R')) playReveal();
     if (concept && concept.key) concept.key(ev, root, DP);
   });
@@ -754,6 +799,7 @@
 
   DP.register = function (def) {
     concept = def;
+    loadAdminIds();
     if (liveWanted()) { examples = D.gallery.slice(); D.gallery.length = 0; }
     PER_PAGE = def.perPage || 16;
     COLS = def.cols || 4;

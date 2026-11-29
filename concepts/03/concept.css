@@ -846,6 +846,100 @@
   transform: rotate(45deg);
 }
 
+/* Admin choose mode reuses the same tick, without turning vote mode on. */
+#stage[data-screen="admin"][data-pick="on"] .tile {
+  cursor: pointer;
+}
+
+#stage[data-screen="admin"][data-pick="on"] .tile .pick {
+  display: block;
+  width: 48px;
+  height: 48px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: rgba(11, 11, 12, .55);
+}
+
+#stage[data-screen="admin"][data-pick="on"] .tile.is-picked .pick {
+  border-color: var(--pink);
+  background: var(--pink);
+}
+
+#stage[data-screen="admin"][data-pick="on"] .tile.is-picked .pick::after {
+  content: "";
+  position: absolute;
+  left: 15px;
+  top: 6px;
+  width: 11px;
+  height: 21px;
+  border: solid #0b0b0c;
+  border-width: 0 4px 4px 0;
+  transform: rotate(45deg);
+}
+
+.pickbar {
+  display: none;
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  z-index: 25;
+  transform: translateX(-50%);
+  align-items: center;
+  gap: 16px;
+  height: 80px;
+  padding: 0 14px 0 32px;
+  border: 2px solid var(--pink);
+  border-radius: 999px;
+  background: rgba(11, 11, 12, .96);
+  box-shadow: 0 10px 34px rgba(0, 0, 0, .55);
+  white-space: nowrap;
+}
+
+#stage[data-screen="admin"][data-pick="on"] .pickbar {
+  display: flex;
+}
+
+#stage[data-screen="admin"][data-pick="on"] .nav__pick {
+  display: none;
+}
+
+.pickbar__hint {
+  margin: 0 8px 0 0;
+  font: 700 22px/1 "Space Grotesk", sans-serif;
+  letter-spacing: -.01em;
+}
+
+.pickbar__hint small {
+  display: block;
+  margin-top: 6px;
+  color: var(--muted);
+  font: 500 15px/1 Inter, sans-serif;
+  letter-spacing: 0;
+}
+
+.pickbar__hint b {
+  color: var(--pink);
+}
+
+.pickbar__cancel,
+.pickbar__ok {
+  height: 56px;
+  padding: 0 28px;
+  border-radius: 999px;
+  font: 700 19px/1 "Space Grotesk", sans-serif;
+}
+
+.pickbar__cancel {
+  border: 1px solid var(--line-strong);
+  color: #fff;
+}
+
+.pickbar__ok {
+  padding: 0 38px;
+  background: var(--pink);
+  color: #0b0b0c;
+}
+
 .vote {
   position: absolute;
   left: 50%;
@@ -1117,7 +1211,8 @@
   overflow: hidden;
 }
 
-#stage[data-screen="gallery"] .body {
+#stage[data-screen="gallery"] .body,
+#stage[data-screen="admin"] .body {
   top: 32px;
 }
 
@@ -1137,7 +1232,8 @@
   color: var(--pink);
 }
 
-.nav .nav__reset {
+.nav .nav__reset,
+.nav .nav__pick {
   position: absolute;
   right: 12px;
   top: 0;
@@ -1597,7 +1693,8 @@
 }
 
 /* The gallery has a thin staff bar along the top; the switch sits in its left corner. */
-#stage[data-screen="gallery"] .snd {
+#stage[data-screen="gallery"] .snd,
+#stage[data-screen="admin"] .snd {
   top: 0;
   left: 0;
   right: auto;
@@ -1608,7 +1705,8 @@
   background: transparent;
 }
 
-#stage[data-screen="gallery"] .snd svg {
+#stage[data-screen="gallery"] .snd svg,
+#stage[data-screen="admin"] .snd svg {
   width: 18px;
   height: 18px;
 }
