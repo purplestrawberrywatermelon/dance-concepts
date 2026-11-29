@@ -6,6 +6,10 @@
     DP_STORE.watch(cb, n)                           ->  unsubscribe()
                                                         cb(rows) with the newest n rows, now and on
                                                         every change; each row has id and createdAt (ms)
+    DP_STORE.adminShow.watch(cb)                    ->  unsubscribe()
+                                                        cb(ids | null) now and on every change: the IDs the
+                                                        staff wall (?s=admin) keeps; null = nothing chosen yet
+    DP_STORE.adminShow.write(ids)                   ->  Promise   (shared by every device that opens ?s=admin)
 
   Two back ends with the same API:
     firebase  shared/firebase-config.js is filled in (or ?emu=localhost for the
@@ -59,6 +63,12 @@
       name: String(sel.name || '').trim().slice(0, 14),
       dance: sel.dance || '', hair: sel.hair || '', outfit: sel.outfit || ''
     };
+  }
+
+  function cleanIds(ids) {
+    var seen = {}, out = [];
+    (ids || []).forEach(function (v) { v = String(v); if (v && !seen[v]) { seen[v] = 1; out.push(v); } });
+    return out.slice(0, 500);
   }
 
   /* A row as the screens use it: id added, createdAt as milliseconds. */
@@ -118,6 +128,26 @@
         return c.db.collection('participants').doc(id).get();
       }).then(function (snap) { return snap.exists ? snap.data() : null; });
     },
+    adminShow: {
+      watch: function (cb) {
+        var off = function () {}, dead = false;
+        connect().then(function (c) {
+          if (dead) return;
+          off = c.db.collection('config').doc('adminShow').onSnapshot(function (snap) {
+            var d = snap.exists ? snap.data() : null;
+            cb(d && Array.isArray(d.ids) ? cleanIds(d.ids) : null);
+          }, function (e) { cb(undefined, e); });
+        }).catch(function (e) { if (!dead) cb(undefined, e); });
+        return function () { dead = true; off(); };
+      },
+      write: function (ids) {
+        return connect().then(function (c) {
+          return c.db.collection('config').doc('adminShow').set({
+            ids: cleanIds(ids), updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+          });
+        });
+      }
+    },
     watch: function (cb, n) {
       var off = function () {}, dead = false;
       connect().then(function (c) {
@@ -134,7 +164,7 @@
   };
 
   /* ---------- local stand-in ---------- */
-  var LKEY = 'dp-participants';
+  var LKEY = 'dp-participants', AKEY = 'dp-admin-show';
   function lread() { try { return JSON.parse(localStorage.getItem(LKEY) || '{}') || {}; } catch (e) { return {}; } }
 
   var local = {
@@ -147,6 +177,25 @@
       return Promise.resolve({ id: id });
     },
     get: function (id) { return Promise.resolve(lread()[id] || null); },
+    adminShow: {
+      watch: function (cb) {
+        var last;
+        function tick() {
+          var raw = null, v = null;
+          try { raw = localStorage.getItem(AKEY); v = raw == null ? null : JSON.parse(raw); } catch (e) { v = null; }
+          if (raw === last) return;
+          last = raw;
+          cb(Array.isArray(v) ? cleanIds(v) : null);
+        }
+        tick();
+        var t = setInterval(tick, 2000);
+        return function () { clearInterval(t); };
+      },
+      write: function (ids) {
+        try { localStorage.setItem(AKEY, JSON.stringify(cleanIds(ids))); } catch (e) { /* ignore */ }
+        return Promise.resolve();
+      }
+    },
     watch: function (cb, n) {
       var last = '';
       function tick() {
@@ -171,6 +220,10 @@
     connect: connect,
     create: function (sel) { return withTimeout(be.create(sel), 'create'); },
     get: function (id) { return withTimeout(be.get(id), 'get'); },
-    watch: function (cb, n) { return be.watch(cb, n || 300); }
+    watch: function (cb, n) { return be.watch(cb, n || 300); },
+    adminShow: {
+      watch: function (cb) { return be.adminShow.watch(cb); },
+      write: function (ids) { return withTimeout(be.adminShow.write(ids), 'adminShow'); }
+    }
   };
 })();
