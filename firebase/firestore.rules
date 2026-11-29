@@ -16,6 +16,18 @@ service cloud.firestore {
             || request.resource.data.count == resource.data.count - 1);
     }
 
+    /* The staff wall's choice of videos (?s=admin), shared by every device that opens it.
+       A single document; the public gallery never reads it. */
+    match /config/adminShow {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null
+        && request.resource.data.keys().hasOnly(['ids', 'updatedAt'])
+        && request.resource.data.ids is list
+        && request.resource.data.ids.size() <= 500
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
     /* One row per participant, keyed by the 5-digit ID (see shared/store.js).
        - The selection screen creates it once. An ID that already exists cannot be created again.
        - Any signed-in station can read a row by its ID, and list the newest rows (the result
