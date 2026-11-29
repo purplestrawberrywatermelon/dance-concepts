@@ -451,7 +451,7 @@
     Array.prototype.push.apply(D.gallery, list);
     S.page = Math.max(0, Math.min(pageCount() - 1, S.page));
     patchGrid();
-    root.dataset.wall = (P.s === 'admin' ? wallList() : D.gallery).length ? 'full' : 'empty';
+    root.dataset.wall = wallState();
     apply();
   }
 
@@ -480,42 +480,106 @@
   }
 
   /* Staff wall. Nothing saved yet means ?s=admin shows every video. After
-     Choose videos, dp-admin-show is the only videos that stay. Choosing again
-     (adminEdit) shows the full list so the ticks can change. The public
-     gallery never reads this. */
-  var adminEdit = false;
-  var adminShow = null;
+     Choose videos, only the chosen videos stay. Choosing again (adminEdit)
+     shows the full list so the ticks can change. The public gallery never
+     reads this.
 
-  function loadAdminIds() {
-    adminShow = null;
+     The choice is kept in Firestore (config/adminShow, through DP_STORE.adminShow),
+     so every device that opens ?s=admin shows the same videos, and a change made
+     on one appears on the others. A copy is kept in this browser (dp-admin-show-cache)
+     so the wall can draw at once on the next visit and still works if Firestore
+     cannot be reached. Without Firebase (local mode, or ?static=1) it is only
+     this browser's localStorage, as before. */
+  var adminEdit = false;
+  var adminShow = null;        /* null = nothing chosen yet; otherwise the chosen IDs (strings) */
+  var adminReady = true;       /* false while the first answer from Firestore is awaited */
+  var adminDirty = false;      /* a change arrived during a page turn */
+  var adminOff = null;
+  var ACACHE = 'dp-admin-show-cache', ALOCAL = 'dp-admin-show';
+
+  function readIds(key) {
     try {
-      var raw = localStorage.getItem('dp-admin-show');
-      if (raw == null) return;
+      var raw = localStorage.getItem(key);
+      if (raw == null) return null;
       var v = JSON.parse(raw);
-      if (Array.isArray(v)) adminShow = v.map(function (id) { return String(id); });
-    } catch (e) { adminShow = null; }
+      return Array.isArray(v) ? v.map(function (id) { return String(id); }) : null;
+    } catch (e) { return null; }
+  }
+  function saveIds(key, ids) {
+    try { localStorage.setItem(key, JSON.stringify(ids)); } catch (e) { /* ignore */ }
+  }
+  function sharedAdmin() {
+    return !P.isStatic && !!window.DP_STORE && !!DP_STORE.adminShow;
+  }
+
+  /* 'empty' shows the "Videos will appear here" note; not while the first answer is still awaited */
+  function wallState() {
+    if (P.s === 'admin') return (!adminReady || wallList().length) ? 'full' : 'empty';
+    return D.gallery.length ? 'full' : 'empty';
+  }
+
+  function refreshWall() {
+    if (!root || !root.querySelector('[data-grid]')) return;
+    if (turning) { adminDirty = true; return; }
+    S.page = Math.max(0, Math.min(pageCount() - 1, S.page));
+    patchGrid();
+    root.dataset.wall = wallState();
+    apply();
+  }
+
+  function startAdminSync() {
+    if (P.s !== 'admin') return;
+    if (!sharedAdmin()) { adminShow = readIds(ALOCAL); return; }
+    var cloud = DP_STORE.mode === 'firebase', first = true;
+    adminShow = cloud ? readIds(ACACHE) : null;
+    adminReady = !cloud || adminShow != null;
+    var giveUp = cloud && !adminReady ? setTimeout(function () {
+      if (!adminReady) { adminReady = true; refreshWall(); }      /* Firestore is slow: show everything rather than nothing */
+    }, 5000) : 0;
+    adminOff = DP_STORE.adminShow.watch(function (ids, err) {
+      if (err) {
+        if (window.console) console.warn('admin: cannot read the chosen videos', err);
+        if (!adminReady) { adminReady = true; refreshWall(); }
+        return;
+      }
+      clearTimeout(giveUp);
+      adminShow = ids ? ids.map(function (id) { return String(id); }) : null;
+      adminReady = true;
+      if (cloud && ids) saveIds(ACACHE, adminShow);
+      if (!first && !adminEdit) refreshWall();
+      else if (first && root && root.querySelector('[data-grid]')) refreshWall();
+      first = false;
+    });
   }
 
   function wallList() {
     var list = ordered();
-    if (P.s !== 'admin' || adminEdit || adminShow == null) return list;
+    if (P.s !== 'admin') return list;
+    if (!adminReady) return [];
+    if (adminEdit || adminShow == null) return list;
     var keep = {};
     adminShow.forEach(function (id) { keep[id] = true; });
     return list.filter(function (e) { return keep[String(e.entry)]; });
   }
 
   DP.adminShown = function () { return adminShow ? adminShow.slice() : null; };
+  /* Returns a Promise: resolved once saved, rejected if the cloud copy could not be written
+     (the choice still applies on this device). */
   DP.writeAdminShow = function (ids) {
     adminShow = (ids || []).map(function (id) { return String(id); });
-    try { localStorage.setItem('dp-admin-show', JSON.stringify(adminShow)); } catch (e) { /* ignore */ }
+    adminReady = true;
+    if (!sharedAdmin()) { saveIds(ALOCAL, adminShow); return Promise.resolve(); }
+    if (DP_STORE.mode === 'firebase') saveIds(ACACHE, adminShow);
+    return DP_STORE.adminShow.write(adminShow);
   };
   DP.setAdminEdit = function (on) {
     adminEdit = !!on;
     if (P.s !== 'admin') return;
     S.page = 0;
     fillGrid();
-    root.dataset.wall = wallList().length ? 'full' : 'empty';
+    root.dataset.wall = wallState();
     apply();
+    if (!adminEdit && adminDirty) { adminDirty = false; refreshWall(); }
   };
 
   DP.getSort = function () { return sortMode; };
@@ -575,6 +639,7 @@
       later(function () {
         delete root.dataset.turn; turning = false;
         if (liveHeld) { var r = liveHeld; liveHeld = null; liveApply(r); }
+        if (adminDirty) { adminDirty = false; refreshWall(); }
       }, t['in']);
     }, t.out);
   }
@@ -670,7 +735,7 @@
     root.innerHTML = concept[P.s](DP);
     if (P.s === 'gallery' || P.s === 'admin') {
       fillGrid();
-      root.dataset.wall = (P.s === 'admin' ? wallList() : D.gallery).length ? 'full' : 'empty';
+      root.dataset.wall = wallState();
     }
     addSoundButton();
     apply();
@@ -799,7 +864,7 @@
 
   DP.register = function (def) {
     concept = def;
-    loadAdminIds();
+    startAdminSync();
     if (liveWanted()) { examples = D.gallery.slice(); D.gallery.length = 0; }
     PER_PAGE = def.perPage || 16;
     COLS = def.cols || 4;
