@@ -260,6 +260,14 @@
   }
   DP.apply = apply;
 
+  /* A name is English letters only (A-Z, a-z), up to 14. The document is then always "<Name>_<id>". */
+  function cleanName(v) { return String(v == null ? '' : v).replace(/[^A-Za-z]/g, '').slice(0, 14); }
+  function flagName(el) {
+    el.classList.add('is-reject');
+    setTimeout(function () { el.classList.remove('is-reject'); }, 450);
+  }
+  DP.cleanName = cleanName;
+
   function report() {
     if (!embedded) return;
     window.parent.postMessage({
@@ -794,7 +802,12 @@
   });
   root.addEventListener('input', function (ev) {
     if (!ev.target.matches('[data-bind="name"]')) return;
-    S.name = ev.target.value.replace(/^\s+/, '').slice(0, 14);
+    var typed = ev.target.value;
+    S.name = cleanName(typed);
+    if (typed !== S.name) {
+      ev.target.value = S.name;                    /* spaces, digits, symbols, emoji and other alphabets never stay */
+      if (/[^A-Za-z]/.test(typed)) flagName(ev.target);
+    }
     apply();
   });
   document.addEventListener('keydown', function (ev) {
@@ -840,7 +853,7 @@
       S.dance = pick(D.dances, 'dance', null);
       S.hair = pick(D.hairs, 'hair', null);
       S.outfit = pick(D.outfits, 'outfit', null);
-      S.name = (q.get('name') || '').slice(0, 14);
+      S.name = cleanName(q.get('name'));
       var step = q.get('step');
       if (step === 'style') { S.step = 'style'; if (!S.dance) S.dance = p.dance; }
       else if (step === 'name') {
@@ -855,7 +868,7 @@
       S.dance = pick(D.dances, 'dance', base.dance);
       S.hair = pick(D.hairs, 'hair', base.hair);
       S.outfit = pick(D.outfits, 'outfit', base.outfit);
-      S.name = (q.get('name') || base.name).slice(0, 14);
+      S.name = cleanName(q.get('name') || base.name);
       S.id = validId(q.get('id'));
       var pages = pageCount();
       S.page = Math.max(0, Math.min(pages - 1, (parseInt(q.get('page') || '1', 10) || 1) - 1));
