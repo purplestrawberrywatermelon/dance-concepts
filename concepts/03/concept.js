@@ -36,8 +36,11 @@ DP.register({
         '<div class="grp"><p class="lbl">Outfit</p><div class="thumbs">' + DP.each(d.outfits, function (o) {
           return '<button class="th" data-act="outfit" data-id="' + o.id + '">' + DP.outfitSlot(o) + '<b>' + o.title + '</b></button>';
         }) + '</div></div>' +
-        '<div class="grp grp-name"><p class="lbl">Your name<small class="lbl__note">English letters only</small></p>' +
-          '<input class="namein" data-bind="name" maxlength="14" placeholder="Your name" lang="en" inputmode="text" autocapitalize="words" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Your name, English letters only">' +
+        '<div class="grp grp-name">' + (DP.state.id
+          ? '<p class="lbl">You<small class="lbl__note">ID ' + DP.esc(DP.state.id) + '</small></p>' +
+            '<p class="namefix" data-text="name" data-empty="&hellip;"></p>'
+          : '<p class="lbl">Your name<small class="lbl__note">English letters only</small></p>' +
+            '<input class="namein" data-bind="name" maxlength="14" placeholder="Your name" lang="en" inputmode="text" autocapitalize="words" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Your name, English letters only">') +
           '<button class="roll" data-act="create">Create &rarr;</button></div>' +
       '</section></div>';
   },
@@ -106,6 +109,8 @@ DP.register({
 
   init: function (root, DP) {
     var self = this;
+    if (DP.params.s === 'upload') { this.initUpload(root, DP); return; }
+    if (DP.params.s === 'who') { this.initWho(root, DP); return; }
     if (DP.params.s === 'thanks') {
       if (DP.setSound) DP.setSound(false);
       root.querySelectorAll('video').forEach(function (v) { v.muted = true; });
@@ -236,6 +241,53 @@ DP.register({
         '<p class="likes rv" style="--d:2"><span class="heart heart--static" data-entry="' + DP.sel().entry + '">' +
           this.heartSvg + '<b>0</b></span><small>likes</small></p>' +
       '</section></div>';
+  },
+
+  /* Photo station. Three looks in #stage[data-look]: name -> photos -> done (busy while uploading).
+     The name is English letters only; the ID comes back from the server once the photos are in. */
+  upload: function (DP) {
+    return '<div class="body"><section class="up">' +
+      '<p class="thx__tag"><span class="brand-dot"></span>Photo station</p>' +
+      '<div class="up__step" data-up="name">' +
+        '<h1 class="ask__h">Your name</h1>' +
+        '<input class="ask__q" data-up-name type="text" maxlength="14" lang="en" inputmode="text" autocapitalize="words" ' +
+          'autocomplete="off" autocorrect="off" spellcheck="false" placeholder="English letters only" aria-label="Your name, English letters only">' +
+        '<p class="ask__msg" role="status" data-up-msg></p>' +
+        '<button type="button" class="up__btn" data-up-next disabled>Next &rarr;</button>' +
+      '</div>' +
+      '<div class="up__step" data-up="photos">' +
+        '<h1 class="ask__h">Add your photos</h1>' +
+        '<div class="drop" data-drop tabindex="0" role="button" aria-label="Drop photos here or press to choose">' +
+          '<b>Drop photos here</b><span>or press to choose files &middot; JPEG, PNG or WebP</span>' +
+          '<input type="file" multiple accept="image/jpeg,image/png,image/webp" hidden data-file>' +
+        '</div>' +
+        '<ul class="pics" data-pics></ul>' +
+        '<p class="ask__msg" role="status" data-up-msg2></p>' +
+        '<div class="up__bar"><button type="button" class="link" data-up-back>&larr; Change name</button>' +
+          '<button type="button" class="up__btn" data-up-send disabled>Upload</button></div>' +
+      '</div>' +
+      '<div class="up__step" data-up="done">' +
+        '<h1 class="thx__h">Got it</h1>' +
+        '<p class="thx__name" data-up-who></p>' +
+        '<div class="thx__id"><span class="thx__idl">Your ID</span><span class="thx__idn" data-up-id>&ndash; &ndash; &ndash; &ndash; &ndash;</span></div>' +
+        '<p class="thx__p">Remember this ID.<br>Next, choose your dance at the selection station.</p>' +
+        '<button type="button" class="thx__home" data-up-again>Next person</button>' +
+      '</div>' +
+    '</section></div>';
+  },
+
+  /* Selection station, first screen: everyone whose photos are in and who has not chosen yet.
+     Type a name or ID, pick yourself, and the dance selection opens for that ID. */
+  who: function (DP) {
+    return '<div class="body"><section class="ask">' +
+      '<p class="thx__tag"><span class="brand-dot"></span>Selection station</p>' +
+      '<h1 class="ask__h">Find your name</h1>' +
+      '<input class="ask__q" data-q type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="20" ' +
+        'placeholder="Type your name or ID" aria-label="Search by name or ID">' +
+      '<p class="ask__msg" role="status" data-msg></p>' +
+      '<p class="ask__head"><span>Waiting to choose</span><span data-count></span></p>' +
+      '<ul class="list" data-list></ul>' +
+    '</section></div>';
   },
 
   /* The result monitor. A volunteer types an ID (or a name) in the search box;
@@ -888,6 +940,150 @@ DP.register({
       if (root.dataset.look === 'ask') self.paintList(root);
     }, 300);
     if (pre) this.open(root, pre);
+  },
+
+  /* ---------- photo station ---------- */
+  initUpload: function (root, DP) {
+    var self = this, files = [], busy = false;
+    var name = root.querySelector('[data-up-name]'), next = root.querySelector('[data-up-next]');
+    var msg = root.querySelector('[data-up-msg]'), msg2 = root.querySelector('[data-up-msg2]');
+    var drop = root.querySelector('[data-drop]'), pick = root.querySelector('[data-file]');
+    var pics = root.querySelector('[data-pics]'), send = root.querySelector('[data-up-send]');
+    var LIMIT = 10, MB = 20, OK = /^image\/(jpeg|png|webp)$/;
+    function look(v) { root.dataset.look = v; }
+    function say(el, text, bad) { el.textContent = text; el.classList.toggle('is-bad', !!bad); }
+    function paint() {
+      pics.innerHTML = files.map(function (f, i) {
+        return '<li><img alt="" src="' + f.url + '"><button type="button" data-rm="' + i + '" aria-label="Remove photo ' + (i + 1) + '">&times;</button></li>';
+      }).join('');
+      send.disabled = busy || !files.length;
+      say(msg2, files.length ? files.length + (files.length === 1 ? ' photo' : ' photos') + ' ready' : '', false);
+    }
+    function add(list) {
+      var bad = '';
+      Array.prototype.forEach.call(list, function (f) {
+        if (!OK.test(f.type)) { bad = f.name + ' is not a JPEG, PNG or WebP image.'; return; }
+        if (f.size > MB * 1024 * 1024) { bad = f.name + ' is larger than ' + MB + ' MB.'; return; }
+        if (files.length >= LIMIT) { bad = 'At most ' + LIMIT + ' photos.'; return; }
+        files.push({ file: f, url: URL.createObjectURL(f) });
+      });
+      paint();
+      if (bad) say(msg2, bad, true);
+    }
+    function reset() {
+      files.forEach(function (f) { URL.revokeObjectURL(f.url); });
+      files = []; busy = false; name.value = ''; next.disabled = true;
+      say(msg, '', false); paint(); look('name'); name.focus();
+    }
+    name.addEventListener('input', function () {
+      var clean = DP.cleanName(name.value);
+      if (clean !== name.value) { say(msg, 'English letters only (A\u2013Z).', true); name.value = clean; }
+      else say(msg, '', false);
+      next.disabled = !clean;
+    });
+    function toPhotos() {
+      if (!name.value) return;
+      look('photos');
+      self.upName = name.value;
+    }
+    next.addEventListener('click', toPhotos);
+    name.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') toPhotos(); });
+    root.querySelector('[data-up-back]').addEventListener('click', function () { look('name'); name.focus(); });
+    drop.addEventListener('click', function () { pick.click(); });
+    drop.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pick.click(); } });
+    pick.addEventListener('change', function () { add(pick.files); pick.value = ''; });
+    ['dragenter', 'dragover'].forEach(function (n) {
+      drop.addEventListener(n, function (ev) { ev.preventDefault(); drop.classList.add('is-over'); });
+    });
+    ['dragleave', 'drop'].forEach(function (n) {
+      drop.addEventListener(n, function (ev) { ev.preventDefault(); drop.classList.remove('is-over'); });
+    });
+    drop.addEventListener('drop', function (ev) { if (ev.dataTransfer) add(ev.dataTransfer.files); });
+    /* a photo dropped beside the box must not make the browser open it */
+    ['dragover', 'drop'].forEach(function (n) { window.addEventListener(n, function (ev) { ev.preventDefault(); }); });
+    pics.addEventListener('click', function (ev) {
+      var b = ev.target.closest && ev.target.closest('[data-rm]');
+      if (!b || busy) return;
+      var gone = files.splice(Number(b.dataset.rm), 1)[0];
+      if (gone) URL.revokeObjectURL(gone.url);
+      paint();
+    });
+    send.addEventListener('click', function () {
+      if (busy || !files.length) return;
+      busy = true; send.disabled = true; send.textContent = 'Uploading\u2026';
+      say(msg2, 'Uploading. Please wait.', false);
+      DP_STORE.bridge.register(self.upName, files.map(function (f) { return f.file; })).then(function (r) {
+        root.querySelector('[data-up-who]').textContent = r.name;
+        root.querySelector('[data-up-id]').textContent = r.id;
+        root.style.setProperty('--name-len', Math.max(4, String(r.name).length));
+        files.forEach(function (f) { URL.revokeObjectURL(f.url); });
+        files = []; busy = false; send.textContent = 'Upload';
+        look('done');
+      }).catch(function (e) {
+        busy = false; send.textContent = 'Upload'; paint();
+        say(msg2, e && e.status && e.status < 500 && e.message ? e.message : 'No connection. Please try again.', true);
+      });
+    });
+    root.querySelector('[data-up-again]').addEventListener('click', reset);
+    look('name');
+    name.focus();
+  },
+
+  /* ---------- selection list ---------- */
+  initWho: function (root, DP) {
+    var self = this, rows = null, q = '', hi = -1, failed = false;
+    var box = root.querySelector('[data-q]'), list = root.querySelector('[data-list]');
+    var msg = root.querySelector('[data-msg]'), count = root.querySelector('[data-count]');
+    function hits() {
+      var s = q.toLowerCase();
+      return (rows || []).filter(function (r) { return !s || r.id.indexOf(s) >= 0 || String(r.name).toLowerCase().indexOf(s) >= 0; });
+    }
+    function paint() {
+      var all = rows || [], found = hits(), text = '';
+      if (failed && !rows) text = 'Cannot load the list. Check the connection.';
+      else if (rows && !all.length) text = 'No one is waiting. Add your photos at the photo station first.';
+      else if (rows && !found.length) text = 'No match. Did you add your photos at the photo station?';
+      if (hi >= found.length) hi = found.length - 1;
+      list.innerHTML = found.map(function (r, i) {
+        return '<li data-id="' + DP.esc(r.id) + '" data-name="' + DP.esc(r.name) + '"' + (i === hi ? ' class="is-hi"' : '') + '>' +
+          '<b>' + DP.esc(r.name) + '</b><span class="list__id">' + DP.esc(r.id) + '</span>' +
+          '<span class="list__dn"></span><span class="list__ago">added ' + self.ago(r.at) + '</span></li>';
+      }).join('');
+      msg.textContent = text;
+      count.textContent = rows ? (q ? found.length + ' of ' + all.length : all.length + ' waiting') : '';
+      var on = list.querySelector('.is-hi');
+      if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
+    }
+    function open(id, name) {
+      if (!id) return;
+      location.href = '?c=' + DP.params.c + '&s=setup&id=' + encodeURIComponent(id) + '&name=' + encodeURIComponent(name || '');
+    }
+    function load() {
+      DP_STORE.bridge.waiting().then(function (r) { rows = r; failed = false; paint(); },
+        function () { failed = true; paint(); });
+    }
+    box.addEventListener('input', function () { q = box.value.trim(); hi = -1; paint(); });
+    box.addEventListener('keydown', function (ev) {
+      var n = hits().length;
+      if (ev.key === 'ArrowDown' && n) { hi = Math.min(n - 1, hi + 1); paint(); ev.preventDefault(); }
+      else if (ev.key === 'ArrowUp' && n) { hi = Math.max(0, hi - 1); paint(); ev.preventDefault(); }
+      else if (ev.key === 'Enter') {
+        var found = hits(), pick = found[hi >= 0 ? hi : 0];
+        if (pick && (hi >= 0 || found.length === 1 || /^[1-9]\d{4}$/.test(q))) open(pick.id, pick.name);
+      }
+    });
+    list.addEventListener('click', function (ev) {
+      var li = ev.target.closest && ev.target.closest('[data-id]');
+      if (li) open(li.dataset.id, li.dataset.name);
+    });
+    document.addEventListener('keydown', function (ev) {
+      if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.key.length !== 1) return;
+      if (document.activeElement !== box) box.focus();
+    });
+    paint();
+    load();
+    setInterval(load, 5000);
+    box.focus();
   },
 
   focusBox: function (root) {
