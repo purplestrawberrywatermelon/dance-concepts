@@ -1924,3 +1924,75 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* the photos that arrived, on the right of the "Got it" screen (same place as the video on the thank-you screen) */
+.up__step[data-up="done"] {
+  width: 900px;
+}
+
+.up__got {
+  position: absolute;
+  left: 940px;
+  top: 0;
+  display: none;
+  width: 760px;
+}
+
+#stage[data-look="done"] .up__got {
+  display: block;
+}
+
+.up__grid {
+  display: grid;
+  gap: 14px;
+  max-height: 820px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+}
+
+.up__grid--1 { grid-template-columns: 1fr; }
+.up__grid--2 { grid-template-columns: repeat(2, 1fr); }
+.up__grid--3 { grid-template-columns: repeat(3, 1fr); }
+
+.up__grid li {
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--slot-bg);
+}
+
+.up__grid img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.up__cap {
+  margin: 20px 0 0;
+  color: var(--muted);
+  font: 500 24px/1.3 Inter, sans-serif;
+}
+
+.up__prog {
+  width: 100%;
+  height: 10px;
+  margin: 8px 0 22px;
+  border-radius: 5px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.up__prog[hidden] {
+  display: none;
+}
+
+.up__prog i {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--pink);
+  transition: width .15s linear;
+}
