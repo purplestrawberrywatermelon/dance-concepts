@@ -8,6 +8,10 @@
   Media for each dance lives together under ref/dance1 and ref/dance2.
 */
 window.DP_DATA = {
+  /* 'photo-first': a person gets an ID at the photo station (?s=upload) and then finds their name on the
+     selection list (?s=who). Set to '' to go back to the old flow (the selection page makes the ID). */
+  flow: 'photo-first',
+
   event: {
     name: 'Multimodal AI Studio',
     title: 'Create Your Virtual Idol',
