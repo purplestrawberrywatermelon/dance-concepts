@@ -1772,3 +1772,23 @@
 #stage[data-wall="empty"] .wall__empty {
   display: flex;
 }
+
+/* the name field: a short hint, and a red flash when a typed character is not allowed */
+.lbl__note {
+  margin-left: 14px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  opacity: .6;
+}
+
+.namein.is-reject {
+  border-color: #ff5a6e;
+  animation: namein-shake .35s;
+}
+
+@keyframes namein-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-6px); }
+  75% { transform: translateX(6px); }
+}
