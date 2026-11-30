@@ -43,6 +43,7 @@ service cloud.firestore {
     /* One row per participant.
        - The selection screen creates it once, in the same transaction that creates ids/<id>.
          The document is named "<name>_<id>" (or just "<id>") and has an `id` field (shared/naming.js).
+       - A name is English letters only (A-Z, a-z), 1 to 14 of them, so a document is always "<Name>_<id>".
        - TRANSITION: a row without an `id` field, named just by its 5-digit ID, is still accepted while
          it is not already in ids/ (the page before the rename). Once every screen runs the new page,
          delete the "old page" branch below.
@@ -71,6 +72,7 @@ service cloud.firestore {
                ['id', 'name', 'dance', 'hair', 'outfit', 'status', 'createdAt', 'updatedAt'])
             && request.resource.data.id is string
             && request.resource.data.id.matches('[1-9][0-9]{4}')
+            && request.resource.data.name.matches('[A-Za-z]+')       /* English letters only: the name is safe in a document name */
             && docId.size() <= 120
             && (docId == request.resource.data.id || docId.matches('.+_' + request.resource.data.id))
             && existsAfter(/databases/$(database)/documents/ids/$(request.resource.data.id)))
