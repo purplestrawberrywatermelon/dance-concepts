@@ -5,6 +5,9 @@
 
     DP_STORE.create({ name, dance, hair, outfit })  ->  Promise<{ id }>
     DP_STORE.get(id)                                ->  Promise<row | null>
+    DP_STORE.bridge.register(name, files)           ->  Promise<{ id }>     upload page: photos in, ID out
+    DP_STORE.bridge.waiting()                       ->  Promise<[{ id, name }]>   people who have not chosen yet
+    DP_STORE.bridge.select(id, { dance, hair, outfit })  ->  Promise        the choice, through the server
     DP_STORE.watch(cb, n)                           ->  unsubscribe()
                                                         cb(rows) with the newest n rows, now and on
                                                         every change; each row has id and createdAt (ms)
@@ -233,8 +236,48 @@
 
   var be = live ? fb : local;
 
+  /* The bridge server answers on the same address as this page: photo upload, the list of people who still
+     have to choose, and the choice itself. Nothing here talks to Firebase. */
+  function bridgeCall(path, opts, ms) {
+    var ctl = window.AbortController ? new AbortController() : null;
+    var timer = ctl ? setTimeout(function () { ctl.abort(); }, ms || 20000) : null;
+    opts = opts || {};
+    if (ctl) opts.signal = ctl.signal;
+    return fetch(path, opts).then(function (r) {
+      if (timer) clearTimeout(timer);
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) {
+          var e = new Error(typeof j.detail === 'string' ? j.detail : 'HTTP ' + r.status);
+          e.status = r.status;
+          throw e;
+        }
+        return j;
+      });
+    }, function (err) { if (timer) clearTimeout(timer); throw err; });
+  }
+
+  var bridge = {
+    /* [{ id, name, photos, at }] newest first: photos are on the server, the choice is not made yet */
+    waiting: function () { return bridgeCall('/waiting').then(function (j) { return j.waiting || []; }); },
+    /* the dance and style of one person; the server saves it on their row and starts the job */
+    select: function (id, sel) {
+      return bridgeCall('/select/' + encodeURIComponent(id), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dance: sel.dance, hair: sel.hair, outfit: sel.outfit })
+      });
+    },
+    /* name + photo files -> { id, name, photos }: the server issues the ID and saves INBOX_DIR/Name_ID */
+    register: function (name, files) {
+      var fd = new FormData();
+      fd.append('name', name);
+      for (var i = 0; i < files.length; i++) fd.append('images', files[i], files[i].name);
+      return bridgeCall('/register', { method: 'POST', body: fd }, 180000);
+    }
+  };
+
   window.DP_STORE = {
     mode: live ? 'firebase' : 'local',
+    bridge: bridge,
     validId: validId,
     connect: connect,
     create: function (sel) { return withTimeout(be.create(sel), 'create'); },
