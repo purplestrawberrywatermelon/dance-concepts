@@ -26,6 +26,9 @@
   URL: index.html                         selection, then ?s=thanks
        index.html?s=gallery               vote on other videos
        index.html?s=admin                 staff wall: only the videos chosen here
+       index.html?s=upload                photo station: name, drop photos, get an ID
+       index.html?s=who                   selection station: people waiting to choose;
+                                          picking one opens index.html?id=12345&name=Minji
        index.html?s=mine                  result station: search by ID or name, then
                                           that person's video and download QR
                                           (&id=12345 opens directly, &demo=1 uses the
@@ -56,12 +59,22 @@
 
   var P = {
     c: (q.get('c') || '03').replace(/[^0-9]/g, '').padStart(2, '0'),
-    s: ['setup', 'thanks', 'result', 'gallery', 'mine', 'admin'].indexOf(q.get('s')) >= 0 ? q.get('s') : 'setup',
+    s: ['setup', 'thanks', 'result', 'gallery', 'mine', 'admin', 'upload', 'who'].indexOf(q.get('s')) >= 0 ? q.get('s') : 'setup',
     isStatic: q.get('static') === '1',
     quiet: q.get('quiet') === '1' || q.get('static') === '1',
     auto: q.get('auto') === '1'
   };
   DP.params = P;
+
+  /* Photo first: the selection page needs a person who already has an ID, so without ?id= it starts at the
+     list of people who are waiting to choose. Preview links (?step=, ?dance= ...), ?flow=legacy and static
+     review pages are left alone. */
+  if (P.s === 'setup' && D.flow === 'photo-first' && !embedded && !P.isStatic && q.get('flow') !== 'legacy' &&
+      !/^[1-9]\d{4}$/.test(q.get('id') || '') && !q.get('step') && !q.get('dance') && !q.get('hair') &&
+      !q.get('outfit') && !q.get('name') && !q.get('demo')) {
+    location.replace('?c=' + P.c + '&s=who');
+    return;
+  }
 
   /* ?entry=141 on the result screen shows that gallery video instead of the new one. */
   var viewEntry = null;
@@ -771,12 +784,20 @@
     creating = true;
     var html0 = btn ? btn.innerHTML : '';
     if (btn) { btn.disabled = true; btn.textContent = 'Creating\u2026'; }
-    DP_STORE.create({ name: S.name, dance: S.dance, hair: S.hair, outfit: S.outfit }).then(function (r) {
+    var pick = { dance: S.dance, hair: S.hair, outfit: S.outfit };
+    /* With an ID (photo first) the person already exists: send the choice through the server.
+       Without one (old flow) this page makes the row. */
+    var job = S.id
+      ? DP_STORE.bridge.select(S.id, pick).then(function () { return { id: S.id }; })
+      : DP_STORE.create({ name: S.name, dance: pick.dance, hair: pick.hair, outfit: pick.outfit });
+    job.then(function (r) {
       creating = false;
       go('thanks', { id: r.id });
-    }).catch(function () {
+    }).catch(function (e) {
       creating = false;
-      if (btn) { btn.disabled = false; btn.textContent = 'No connection. Tap to try again'; }
+      var said = e && e.status === 409 ? 'Already chosen. Go back to the list'
+        : e && e.status && e.status < 500 ? 'Not accepted. Go back to the list' : 'No connection. Tap to try again';
+      if (btn) { btn.disabled = false; btn.textContent = said; }
       later(function () { if (btn && !creating) btn.innerHTML = html0; }, 4000);
     });
   }
@@ -854,6 +875,10 @@
       S.hair = pick(D.hairs, 'hair', null);
       S.outfit = pick(D.outfits, 'outfit', null);
       S.name = cleanName(q.get('name'));
+      S.id = validId(q.get('id'));
+      if (S.id && !S.name) {        /* ?id= alone: take the name from the row the upload page made */
+        DP_STORE.get(S.id).then(function (r) { if (r && r.name) { S.name = cleanName(r.name); apply(); } }, function () {});
+      }
       var step = q.get('step');
       if (step === 'style') { S.step = 'style'; if (!S.dance) S.dance = p.dance; }
       else if (step === 'name') {
