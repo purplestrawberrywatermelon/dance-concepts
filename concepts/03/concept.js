@@ -36,8 +36,8 @@ DP.register({
         '<div class="grp"><p class="lbl">Outfit</p><div class="thumbs">' + DP.each(d.outfits, function (o) {
           return '<button class="th" data-act="outfit" data-id="' + o.id + '">' + DP.outfitSlot(o) + '<b>' + o.title + '</b></button>';
         }) + '</div></div>' +
-        '<div class="grp grp-name"><p class="lbl">Your name</p>' +
-          '<input class="namein" data-bind="name" maxlength="14" placeholder="Your name" autocomplete="off" spellcheck="false" aria-label="Your name">' +
+        '<div class="grp grp-name"><p class="lbl">Your name<small class="lbl__note">English letters only</small></p>' +
+          '<input class="namein" data-bind="name" maxlength="14" placeholder="Your name" lang="en" inputmode="text" autocapitalize="words" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Your name, English letters only">' +
           '<button class="roll" data-act="create">Create &rarr;</button></div>' +
       '</section></div>';
   },
