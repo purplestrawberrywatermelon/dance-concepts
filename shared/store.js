@@ -62,7 +62,7 @@
 
   function cleanSel(sel) {
     return {
-      name: String(sel.name || '').trim().slice(0, 14),
+      name: String(sel.name || '').replace(/[^A-Za-z]/g, '').slice(0, 14),   /* English letters only */
       dance: sel.dance || '', hair: sel.hair || '', outfit: sel.outfit || ''
     };
   }
