@@ -780,6 +780,7 @@
   /* Create = issue the ID and save the row, then show the thank-you screen. */
   var creating = false;
   function createRow(btn) {
+    if (P.s !== 'setup') return;
     if (!S.name.trim() || !S.dance || !S.hair || !S.outfit || creating) return;
     creating = true;
     var html0 = btn ? btn.innerHTML : '';
@@ -834,7 +835,9 @@
   document.addEventListener('keydown', function (ev) {
     var inField = ev.target.matches && ev.target.matches('input');
     if (inField) {
-      if (ev.key === 'Enter') act('create');
+      /* Enter in the name box of the selection page creates the row. Other pages have inputs of their own
+         (the upload name, the search boxes): Enter there must never create anyone. */
+      if (ev.key === 'Enter' && P.s === 'setup') act('create');
       return;
     }
     if ((P.s === 'gallery' || P.s === 'admin') && ev.key === 'ArrowRight') turn(1);
