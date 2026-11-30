@@ -31,8 +31,11 @@ window.DP_DATA = {
   ],
 
   outfits: [
-    { id: 'o1', no: '01', title: 'Stage Black',  short: 'Black', src: 'ref/dance1/clothes.png' },
-    { id: 'o2', no: '02', title: 'Street Denim', short: 'Denim', src: 'ref/dance2/clothes.png' }
+    /* `dances` lists the dances an outfit is offered for; no `dances` = offered for every dance. */
+    { id: 'o1', no: '01', title: 'Stage Black',  short: 'Black', src: 'ref/dance1/clothes.png', dances: ['d1', 'd2'] },
+    { id: 'o2', no: '02', title: 'Street Denim', short: 'Denim', src: 'ref/dance2/clothes.png', dances: ['d1', 'd2'] },
+    { id: 'o3', no: '03', title: 'Army Uniform',   short: 'Army',   src: 'ref/dance3/cloth1.png', dances: ['d3'] },
+    { id: 'o4', no: '04', title: 'Police Uniform', short: 'Police', src: 'ref/dance3/cloth2.png', dances: ['d3'] }
   ],
 
   /* The participant shown on the personal result screen when nothing was

@@ -323,6 +323,11 @@
 
   function choose(kind, id) {
     S[kind] = id;
+    if (kind === 'dance') {
+      /* an outfit that is not offered for the new dance must not stay selected */
+      var picked = byId(D.outfits, S.outfit);
+      if (picked && picked.dances && picked.dances.indexOf(id) < 0) S.outfit = null;
+    }
     if (kind === 'dance' && S.step === 'pick') S.step = 'style';
     apply();
     if (kind !== 'dance' && S.step === 'style' && S.hair && S.outfit) {

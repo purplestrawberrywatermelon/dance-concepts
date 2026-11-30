@@ -34,7 +34,9 @@ DP.register({
           return '<button class="th" data-act="hair" data-id="' + h.id + '">' + DP.hairSlot(h) + '<b>' + h.title + '</b></button>';
         }) + '</div></div>' +
         '<div class="grp"><p class="lbl">Outfit</p><div class="thumbs">' + DP.each(d.outfits, function (o) {
-          return '<button class="th" data-act="outfit" data-id="' + o.id + '">' + DP.outfitSlot(o) + '<b>' + o.title + '</b></button>';
+          return '<button class="th" data-act="outfit" data-id="' + o.id + '"' +
+            (o.dances ? ' data-dances="' + DP.esc(o.dances.join(' ')) + '"' : '') + '>' +
+            DP.outfitSlot(o) + '<b>' + o.title + '</b></button>';
         }) + '</div></div>' +
         '<div class="grp grp-name">' + (DP.state.id
           ? '<p class="lbl">You<small class="lbl__note">ID ' + DP.esc(DP.state.id) + '</small></p>' +

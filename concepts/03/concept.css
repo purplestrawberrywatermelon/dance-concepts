@@ -349,6 +349,8 @@
 .th .slot {
   position: relative;
   height: 172px;
+  /* Hair and outfit pictures are transparent PNGs; a lighter grey keeps dark clothes and hair visible. */
+  background: var(--th-bg, #5c5c63);
   outline: 0 solid var(--pink);
   outline-offset: -1px;
   transition: outline-width .12s ease;
@@ -374,6 +376,13 @@
 .th.is-on b {
   background: var(--pink);
   color: #0b0b0c;
+}
+
+/* An option that lists its dances (data-dances) is hidden while another dance is chosen. */
+#stage[data-dance="d1"] .th[data-dances]:not([data-dances~="d1"]),
+#stage[data-dance="d2"] .th[data-dances]:not([data-dances~="d2"]),
+#stage[data-dance="d3"] .th[data-dances]:not([data-dances~="d3"]) {
+  display: none;
 }
 
 .grp-name {
