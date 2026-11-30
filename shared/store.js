@@ -266,12 +266,27 @@
         body: JSON.stringify({ dance: sel.dance, hair: sel.hair, outfit: sel.outfit })
       });
     },
-    /* name + photo files -> { id, name, photos }: the server issues the ID and saves INBOX_DIR/Name_ID */
-    register: function (name, files) {
-      var fd = new FormData();
-      fd.append('name', name);
-      for (var i = 0; i < files.length; i++) fd.append('images', files[i], files[i].name);
-      return bridgeCall('/register', { method: 'POST', body: fd }, 180000);
+    /* name + photo files -> { id, name, photos, bytes, seconds }: the server issues the ID and saves INBOX_DIR/Name_ID.
+       onProgress(sentBytes, totalBytes) is called while the photos travel. */
+    register: function (name, files, onProgress) {
+      return new Promise(function (resolve, reject) {
+        var fd = new FormData(), bytes = 0, xhr = new XMLHttpRequest(), t0 = Date.now();
+        fd.append('name', name);
+        for (var i = 0; i < files.length; i++) { fd.append('images', files[i], files[i].name); bytes += files[i].size; }
+        xhr.open('POST', '/register');
+        xhr.timeout = 300000;
+        xhr.upload.onprogress = function (e) { if (onProgress && e.lengthComputable) onProgress(e.loaded, e.total); };
+        xhr.onload = function () {
+          var j = {};
+          try { j = JSON.parse(xhr.responseText); } catch (e) { /* not JSON */ }
+          if (xhr.status >= 200 && xhr.status < 300) { j.bytes = bytes; j.seconds = (Date.now() - t0) / 1000; resolve(j); return; }
+          var err = new Error(typeof j.detail === 'string' ? j.detail : 'HTTP ' + xhr.status);
+          err.status = xhr.status;
+          reject(err);
+        };
+        xhr.onerror = xhr.ontimeout = function () { reject(new Error('network')); };
+        xhr.send(fd);
+      });
     }
   };
 
