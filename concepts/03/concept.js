@@ -263,6 +263,7 @@ DP.register({
         '</div>' +
         '<ul class="pics" data-pics></ul>' +
         '<p class="ask__msg" role="status" data-up-msg2></p>' +
+        '<div class="up__prog" data-up-prog hidden><i data-up-prog-bar></i></div>' +
         '<div class="up__bar"><button type="button" class="link" data-up-back>&larr; Change name</button>' +
           '<button type="button" class="up__btn" data-up-send disabled>Upload</button></div>' +
       '</div>' +
@@ -273,6 +274,7 @@ DP.register({
         '<p class="thx__p">Remember this ID.<br>Next, choose your dance at the selection station.</p>' +
         '<button type="button" class="thx__home" data-up-again>Next person</button>' +
       '</div>' +
+      '<div class="up__got"><ul class="up__grid" data-up-grid></ul><p class="up__cap" data-up-cap></p></div>' +
     '</section></div>';
   },
 
@@ -971,6 +973,9 @@ DP.register({
       if (bad) say(msg2, bad, true);
     }
     function reset() {
+      (self.sentPics || []).forEach(function (f) { URL.revokeObjectURL(f.url); });
+      self.sentPics = [];
+      root.querySelector('[data-up-grid]').innerHTML = '';
       files.forEach(function (f) { URL.revokeObjectURL(f.url); });
       files = []; busy = false; name.value = ''; next.disabled = true;
       say(msg, '', false); paint(); look('name'); name.focus();
@@ -1008,19 +1013,33 @@ DP.register({
       if (gone) URL.revokeObjectURL(gone.url);
       paint();
     });
+    var prog = root.querySelector('[data-up-prog]'), bar = root.querySelector('[data-up-prog-bar]');
+    function mb(n) { return (n / 1048576).toFixed(n >= 10485760 ? 0 : 1); }
     send.addEventListener('click', function () {
       if (busy || !files.length) return;
       busy = true; send.disabled = true; send.textContent = 'Uploading\u2026';
-      say(msg2, 'Uploading. Please wait.', false);
-      DP_STORE.bridge.register(self.upName, files.map(function (f) { return f.file; })).then(function (r) {
+      prog.hidden = false; bar.style.width = '0%';
+      say(msg2, 'Uploading\u2026 0%', false);
+      var sent = files.slice();
+      DP_STORE.bridge.register(self.upName, sent.map(function (f) { return f.file; }), function (done, total) {
+        var pct = Math.min(100, Math.round(done * 100 / total));
+        bar.style.width = pct + '%';
+        say(msg2, done >= total ? 'Saving\u2026' : 'Uploading ' + pct + '% \u00b7 ' + mb(done) + ' of ' + mb(total) + ' MB', false);
+      }).then(function (r) {
         root.querySelector('[data-up-who]').textContent = r.name;
         root.querySelector('[data-up-id]').textContent = r.id;
         root.style.setProperty('--name-len', Math.max(4, String(r.name).length));
-        files.forEach(function (f) { URL.revokeObjectURL(f.url); });
-        files = []; busy = false; send.textContent = 'Upload';
+        var n = sent.length;       /* the photos stay on screen on the right: proof that they arrived */
+        var grid = root.querySelector('[data-up-grid]');
+        grid.className = 'up__grid up__grid--' + (n === 1 ? 1 : n <= 4 ? 2 : 3);
+        grid.innerHTML = sent.map(function (f) { return '<li><img alt="" src="' + f.url + '"></li>'; }).join('');
+        root.querySelector('[data-up-cap]').textContent =
+          n + (n === 1 ? ' photo' : ' photos') + ' received \u00b7 ' + mb(r.bytes) + ' MB \u00b7 ' + Math.max(1, Math.round(r.seconds)) + ' s';
+        files = []; busy = false; send.textContent = 'Upload'; prog.hidden = true;
         look('done');
+        self.sentPics = sent;
       }).catch(function (e) {
-        busy = false; send.textContent = 'Upload'; paint();
+        busy = false; send.textContent = 'Upload'; prog.hidden = true; paint();
         say(msg2, e && e.status && e.status < 500 && e.message ? e.message : 'No connection. Please try again.', true);
       });
     });
