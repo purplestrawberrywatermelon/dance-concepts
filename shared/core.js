@@ -879,9 +879,14 @@
       return v && byId(list, v) ? v : fallback;
     };
     if (P.s === 'setup') {
-      S.dance = pick(D.dances, 'dance', null);
-      S.hair = pick(D.hairs, 'hair', null);
-      S.outfit = pick(D.outfits, 'outfit', null);
+      /* the selection page never starts on a galleryOnly dance, hair or outfit, even from the address bar */
+      var pickSel = function (list, key) {
+        var v = q.get(key), it = v ? byId(list, v) : null;
+        return it && !it.galleryOnly ? v : null;
+      };
+      S.dance = pickSel(D.dances, 'dance');
+      S.hair = pickSel(D.hairs, 'hair');
+      S.outfit = pickSel(D.outfits, 'outfit');
       S.name = cleanName(q.get('name'));
       S.id = validId(q.get('id'));
       if (S.id && !S.name) {        /* ?id= alone: take the name from the row the upload page made */
