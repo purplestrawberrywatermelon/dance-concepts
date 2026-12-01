@@ -826,7 +826,7 @@ DP.register({
     });
   },
 
-  /* Draws a scannable QR for this screen's video file. Loaded only here. */
+  /* Draws a scannable QR for this screen's video. Loaded only here. */
   paintQr: function (root, link) {
     var vid = root.querySelector('.frame video');
     var src = link != null ? link : (vid && vid.getAttribute('src'));
@@ -834,6 +834,9 @@ DP.register({
     if (!box) return;
     if (!src) { box.innerHTML = ''; return; }
     var url = new URL(src, location.href).href;
+    /* a finished video lives at .../v/<token>/output.mp4; the QR opens the page next to it (.../v/<token>/):
+       a preview and a download button. Any other address (the example clips) is encoded as it is. */
+    url = url.replace(/(\/v\/[A-Za-z0-9_-]+\/)output\.mp4(?=$|[?#])/, '$1');
     var draw = function () {
       if (typeof qrcode !== 'function') return;
       var qr = qrcode(0, 'M');
