@@ -350,7 +350,7 @@
   position: relative;
   height: 172px;
   /* Hair and outfit pictures are transparent PNGs; a lighter grey keeps dark clothes and hair visible. */
-  background: var(--th-bg, #5c5c63);
+  background: var(--th-bg, #74747b);
   outline: 0 solid var(--pink);
   outline-offset: -1px;
   transition: outline-width .12s ease;
