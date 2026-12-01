@@ -17,9 +17,12 @@ DP.register({
 
   setup: function (DP) {
     var d = DP.data;
-    return '<div class="body">' + '<div class="strips">' + DP.each(d.dances, function (x) {
+    /* an item marked galleryOnly in data.js is only a name for gallery tiles: people cannot pick it */
+    var pickable = function (list) { return list.filter(function (x) { return !x.galleryOnly; }); };
+    var dances = pickable(d.dances);
+    return '<div class="body">' + '<div class="strips">' + DP.each(dances, function (x) {
         return '<button class="strip" data-act="dance" data-id="' + x.id + '">' + DP.danceSlot(x) +
-          '<span class="strip__cap"><i>' + x.no + ' / ' + DP.pad(d.dances.length) + '</i><b>' + x.title + '</b>' +
+          '<span class="strip__cap"><i>' + x.no + ' / ' + DP.pad(dances.length) + '</i><b>' + x.title + '</b>' +
           '<em class="strip__meta"><span>' + x.bpm + ' BPM</span><span>' + x.len + '</span><span>' + x.mood + '</span></em></span></button>';
       }) + '</div>' +
       '<p class="topline"><span class="brand-dot"></span>Choose a dance</p>' +
@@ -30,10 +33,10 @@ DP.register({
         '<p class="head__meta">' + DP.t('dance.bpm') + ' BPM &middot; ' + DP.t('dance.len') + '</p></div>' +
       '<button class="link backbtn" data-act="back">&larr; All dances</button>' +
       '<section class="tray">' +
-        '<div class="grp"><p class="lbl">Hair</p><div class="thumbs">' + DP.each(d.hairs, function (h) {
+        '<div class="grp"><p class="lbl">Hair</p><div class="thumbs">' + DP.each(pickable(d.hairs), function (h) {
           return '<button class="th" data-act="hair" data-id="' + h.id + '">' + DP.hairSlot(h) + '<b>' + h.title + '</b></button>';
         }) + '</div></div>' +
-        '<div class="grp"><p class="lbl">Outfit</p><div class="thumbs">' + DP.each(d.outfits, function (o) {
+        '<div class="grp"><p class="lbl">Outfit</p><div class="thumbs">' + DP.each(pickable(d.outfits), function (o) {
           return '<button class="th" data-act="outfit" data-id="' + o.id + '"' +
             (o.dances ? ' data-dances="' + DP.esc(o.dances.join(' ')) + '"' : '') + '>' +
             DP.outfitSlot(o) + '<b>' + o.title + '</b></button>';
