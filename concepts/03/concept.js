@@ -698,9 +698,14 @@ DP.register({
     if (!this.db || this.watching) return;
     this.watching = true;
     this.db.collection('votes').onSnapshot(function (snap) {
-      snap.forEach(function (doc) { self.counts[doc.id] = Number(doc.data().count) || 0; });
+      /* Firebase is the truth: start from what the collection holds now, so a video whose votes document was
+         deleted goes back to 0 (a total kept in this browser from earlier would otherwise stay on screen). */
+      var next = {};
+      snap.forEach(function (doc) { next[doc.id] = Number(doc.data().count) || 0; });
+      self.counts = next;
       self.writeCounts();
       self.paintHearts(root);
+      if (window.DP && DP.getSort() === 'liked') DP.setSort('liked', true);
     }, function () { self.watching = false; });
   },
 
