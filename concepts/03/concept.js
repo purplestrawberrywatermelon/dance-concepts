@@ -153,10 +153,12 @@ DP.register({
     }
     if (DP.params.s === 'admin') {
       this.adminEditing = false;
+      this.dragEnd(root);
       this.applyLayout(root);
       this.paintHearts(root);
       this.paintAdmin(root);
       this.bootFirebase(root);
+      this.gateInit(root, DP);
       if (!this.adminBound) {
         this.adminBound = true;
         this.bindAdmin(root, DP);
@@ -379,29 +381,49 @@ DP.register({
      is confirmed, every video is shown. Done keeps only the ticked ones. */
   admin: function (DP) {
     return '<nav class="nav">' +
+      '<button type="button" class="nav__out" data-admin-act="signout" title="Sign out">Sign out</button>' +
       '<button type="button" class="nav__pick" data-admin-act="choose">Choose videos</button>' +
       '</nav><div class="body"><div class="wall" data-grid></div>' +
       '<p class="wall__empty">Videos will appear here<small>as soon as they are ready</small></p>' +
-      '<p class="wall__brand"><span class="brand-dot"></span>The debut wall &mdash; ' + DP.t('total') + ' videos</p>' +
+      '<p class="wall__brand"><span class="brand-dot"></span>The debut wall &mdash; ' + DP.t('total') + ' videos' +
+        '<span class="wall__hint"> &middot; Drag a video to change the order</span></p>' +
       '<div class="wall__pager">' +
         '<span class="wall__layouts wall__sort">' +
-          '<button type="button" data-sort="new" aria-pressed="true">Newest</button>' +
+          '<button type="button" data-sort="custom" aria-pressed="true">My order</button>' +
+          '<button type="button" data-sort="new" aria-pressed="false">Newest</button>' +
           '<button type="button" data-sort="liked" aria-pressed="false">Most liked</button>' +
         '</span>' +
         '<button data-act="page" data-dir="-1" aria-label="Previous page">&larr;</button>' +
         '<b class="pg"><input class="pg__in" data-page-in type="text" inputmode="numeric" autocomplete="off" maxlength="3" ' +
           'title="Type a page number" aria-label="Go to page" value="' + this.pad2(DP.state.page + 1) + '"> / ' + DP.t('pages2') + '</b>' +
         '<button data-act="page" data-dir="1" aria-label="Next page">&rarr;</button></div>' +
-      '<p class="admin__note" role="status">Could not save to the cloud yet<small>This device shows your choice. Press Choose videos, then Done again when the connection is back.</small></p>' +
+      '<p class="admin__note" role="status">Could not save to the cloud yet<small>This device shows your change. Try again when the connection is back.</small></p>' +
       '<div class="pickbar">' +
         '<p class="pickbar__hint">Tap the videos to show<small><b class="pickbar__n">0</b> selected</small></p>' +
         '<button type="button" class="pickbar__cancel" data-admin-act="cancel">Cancel</button>' +
         '<button type="button" class="pickbar__ok" data-admin-act="done">Done</button>' +
+      '</div>' +
+      /* Staff sign-in. Covers the wall until a staff account is signed in (Firebase only; see shared/store.js). */
+      '<div class="gate" role="dialog" aria-label="Staff sign-in">' +
+        '<p class="gate__wait">Checking sign-in&hellip;</p>' +
+        '<form class="gate__form" data-gate-form novalidate>' +
+          '<p class="eyebrow"><span class="brand-dot"></span>Staff only</p>' +
+          '<h2 class="gate__title">Sign in to the<br>admin wall</h2>' +
+          '<input class="gate__in" type="email" name="email" placeholder="Email" autocomplete="username" autocapitalize="off" spellcheck="false" aria-label="Email">' +
+          '<input class="gate__in" type="password" name="password" placeholder="Password" autocomplete="current-password" aria-label="Password">' +
+          '<button type="submit" class="gate__go">Sign in</button>' +
+          '<p class="gate__msg" role="alert"></p>' +
+        '</form>' +
       '</div></div>';
   },
 
   adminEditing: false,
   adminPicks: {},
+  gate: { state: null, email: '' },     /* null = not asked yet; 'ok' | 'login' */
+  gateAsk: 0,
+  dragId: null,
+  dragTimer: 0,
+  dragArrow: null,
 
   pad2: function (n) { return (n < 10 ? '0' : '') + n; },
 
@@ -567,8 +589,140 @@ DP.register({
     root.addEventListener('pointerdown', function () { if (self.voting) self.armIdle(root); }, true);
   },
 
+  /* ---------- staff sign-in ----------
+     Without Firebase there is nothing to protect, so the wall opens as before. With Firebase, the wall stays
+     covered until a Firebase Authentication account that is listed in the admins collection is signed in.
+     This cover only keeps visitors out of the way: what actually stops others from changing the wall is the
+     Firestore rule on config/adminShow (firebase/firestore.rules), which checks the same list. */
+  gateSet: function (root, state, email) {
+    this.gate = { state: state, email: email || '' };
+    root.dataset.gate = state;
+    var out = root.querySelector('.nav__out');
+    if (out) out.title = email ? 'Sign out ' + email : 'Sign out';
+    this.paintAdmin(root);
+  },
+
+  gateInit: function (root, DP) {
+    var self = this, auth = window.DP_STORE && DP_STORE.auth;
+    if (!auth || !auth.required) { root.dataset.gate = 'ok'; root.dataset.gateOff = '1'; return; }
+    if (this.gate.state === 'ok') { this.gateSet(root, 'ok', this.gate.email); return; }
+    root.dataset.gate = 'checking';
+    var asked = ++this.gateAsk || (this.gateAsk = 1);
+    auth.check().then(function (staff) {
+      if (asked !== self.gateAsk || !root.isConnected) return;
+      self.gateSet(root, staff ? 'ok' : 'login', staff && staff.email);
+      if (!staff) self.gateFocus(root);
+    });
+  },
+
+  gateFocus: function (root) {
+    var el = root.querySelector('.gate__in');
+    if (el) setTimeout(function () { try { el.focus(); } catch (e) { /* ignore */ } }, 50);
+  },
+
+  gateMessage: function (e) {
+    var c = e && e.code || '';
+    if (c === 'dp/not-admin') return 'This account is not on the staff list.';
+    if (/invalid-credential|wrong-password|user-not-found|invalid-email|missing-password|missing-email/.test(c)) return 'Email or password is not right.';
+    if (/too-many-requests/.test(c)) return 'Too many tries. Wait a minute and try again.';
+    if (/user-disabled/.test(c)) return 'This account is disabled.';
+    if (/network|timed out/i.test(c + ' ' + (e && e.message || ''))) return 'Cannot reach the server. Check the connection and try again.';
+    return 'Could not sign in.';
+  },
+
+  gateSubmit: function (root, DP, form) {
+    var self = this, msg = form.querySelector('.gate__msg'), go = form.querySelector('.gate__go');
+    var email = form.elements.email.value.trim(), pass = form.elements.password.value;
+    msg.textContent = '';
+    if (!email || !pass) { msg.textContent = 'Enter your email and password.'; return; }
+    go.disabled = true; form.dataset.busy = '1';
+    DP_STORE.auth.signIn(email, pass).then(function (staff) {
+      form.reset();
+      self.gateSet(root, 'ok', staff && staff.email);
+    }, function (e) {
+      if (window.console) console.warn('admin: sign-in failed', e && e.code || e);
+      msg.textContent = self.gateMessage(e);
+      form.elements.password.value = '';
+    }).then(function () { go.disabled = false; delete form.dataset.busy; });
+  },
+
+  /* ---------- reorder by dragging ----------
+     Native drag and drop (a mouse or a pen; touch screens do not start a drag). The picked-up tile is
+     remembered in this.dragId and not in the event, because turning the page removes it from the page
+     and its dragend never arrives. Holding a tile over the page arrows turns the page. */
+  dragEnd: function (root) {
+    this.dragId = null;
+    clearInterval(this.dragTimer); this.dragTimer = 0; this.dragArrow = null;
+    delete root.dataset.drag;
+    root.querySelectorAll('.tile.is-dragging, .tile.is-over').forEach(function (t) { t.classList.remove('is-dragging', 'is-over'); });
+  },
+
+  bindDrag: function (root, DP) {
+    var self = this;
+    function ours() { return root.dataset.screen === 'admin'; }
+    root.addEventListener('dragstart', function (ev) {
+      if (!ours()) return;
+      var tile = ev.target.closest && ev.target.closest('.tile[data-entry]');
+      if (!tile || !self.canReorder(root)) { ev.preventDefault(); return; }
+      self.dragId = String(tile.dataset.entry);
+      ev.dataTransfer.effectAllowed = 'move';
+      try { ev.dataTransfer.setData('text/plain', self.dragId); } catch (e) { /* ignore */ }
+      tile.classList.add('is-dragging');
+      root.dataset.drag = 'on';
+    });
+    function over(ev) {
+      if (!ours() || self.dragId == null) return;
+      var arrow = ev.target.closest && ev.target.closest('.wall__pager [data-act="page"]');
+      var tile = ev.target.closest && ev.target.closest('.tile');
+      root.querySelectorAll('.tile.is-over').forEach(function (t) { if (t !== tile) t.classList.remove('is-over'); });
+      if (arrow !== self.dragArrow) {                   /* leaving or entering an arrow: (re)start the page timer */
+        clearInterval(self.dragTimer); self.dragTimer = 0; self.dragArrow = arrow || null;
+        if (arrow) {
+          var dir = parseInt(arrow.dataset.dir, 10);
+          self.dragTimer = setInterval(function () { DP.turn(dir); }, 900);
+        }
+      }
+      if (tile && tile.dataset.entry !== self.dragId) tile.classList.add('is-over');
+      if (tile || arrow) { ev.preventDefault(); ev.dataTransfer.dropEffect = tile ? 'move' : 'none'; }
+    }
+    root.addEventListener('dragenter', over);
+    root.addEventListener('dragover', over);
+    root.addEventListener('dragleave', function (ev) {
+      if (!ours()) return;
+      var tile = ev.target.closest && ev.target.closest('.tile');
+      if (tile && !(ev.relatedTarget && tile.contains(ev.relatedTarget))) tile.classList.remove('is-over');
+    });
+    root.addEventListener('drop', function (ev) {
+      if (!ours() || self.dragId == null) return;
+      var tile = ev.target.closest && ev.target.closest('.tile');
+      var src = self.dragId;
+      ev.preventDefault();
+      self.dragEnd(root);
+      if (!tile) return;
+      var dst = tile.dataset.entry ? String(tile.dataset.entry) : null;      /* an empty slot = the end */
+      delete root.dataset.adminSave;
+      Promise.resolve(DP.moveAdmin(src, dst)).then(null, function (e) {
+        if (window.console) console.warn('admin: could not save the new order', e);
+        root.dataset.adminSave = 'failed';
+      });
+    });
+    root.addEventListener('dragend', function () { if (ours()) self.dragEnd(root); });
+    /* a drag that ended where no event reached us (the tile was removed by a page turn): the mouse is back */
+    root.addEventListener('pointermove', function () { if (self.dragId != null) self.dragEnd(root); });
+  },
+
+  canReorder: function (root) {
+    return root.dataset.gate === 'ok' && !!window.DP && DP.adminCanReorder();
+  },
+
   bindAdmin: function (root, DP) {
     var self = this;
+    this.bindDrag(root, DP);
+    root.addEventListener('submit', function (ev) {
+      if (root.dataset.screen !== 'admin' || !ev.target.matches || !ev.target.matches('[data-gate-form]')) return;
+      ev.preventDefault();
+      self.gateSubmit(root, DP, ev.target);
+    });
     root.addEventListener('focusin', function (ev) {
       if (root.dataset.screen !== 'admin') return;
       if (ev.target.matches && ev.target.matches('[data-page-in]')) ev.target.select();
@@ -616,7 +770,7 @@ DP.register({
       var act = ev.target.closest && ev.target.closest('[data-admin-act]');
       if (act) { self.adminAction(root, DP, act.dataset.adminAct); return; }
       var tile = ev.target.closest && ev.target.closest('.tile[data-entry]');
-      if (!tile || !self.adminEditing) return;
+      if (!tile || !self.adminEditing || root.dataset.gate !== 'ok') return;
       var id = String(tile.dataset.entry);
       if (self.adminPicks[id]) delete self.adminPicks[id];
       else self.adminPicks[id] = true;
@@ -626,6 +780,20 @@ DP.register({
 
   adminAction: function (root, DP, what) {
     var self = this;
+    if (what === 'signout') {
+      this.adminEditing = false;
+      this.adminPicks = {};
+      this.dragEnd(root);
+      DP.setAdminEdit(false);
+      Promise.resolve(DP_STORE.auth.signOut()).then(null, function (e) {
+        if (window.console) console.warn('admin: sign-out failed', e);
+      }).then(function () {
+        self.gateSet(root, 'login');
+        self.gateFocus(root);
+      });
+      return;
+    }
+    if (root.dataset.gate !== 'ok') return;                 /* the sign-in cover is up: nothing to do behind it */
     if (what === 'choose') {
       this.adminPicks = {};
       var saved = DP.adminShown();
@@ -638,7 +806,7 @@ DP.register({
       this.adminPicks = {};
       DP.setAdminEdit(false);
     } else if (what === 'done') {
-      var saving = DP.writeAdminShow(Object.keys(this.adminPicks));
+      var saving = DP.writeAdminShow(DP.adminMerge(this.adminPicks));
       delete root.dataset.adminSave;
       Promise.resolve(saving).then(null, function (e) {
         if (window.console) console.warn('admin: could not save the chosen videos', e);
@@ -660,6 +828,12 @@ DP.register({
     });
     var out = root.querySelector('.pickbar__n');
     if (out) out.textContent = String(n);
+    /* Tiles can be dragged when the order may be changed (My order, videos chosen, not ticking). */
+    var can = this.canReorder(root);
+    if (can) root.dataset.reorder = 'on'; else delete root.dataset.reorder;
+    root.querySelectorAll('.tile[data-entry]').forEach(function (t) {
+      if (can) t.setAttribute('draggable', 'true'); else t.removeAttribute('draggable');
+    });
   },
 
   /* ---------- votes ----------
