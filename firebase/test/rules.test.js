@@ -41,6 +41,33 @@ const base = () => ({
   await t('a client cannot edit a row', assertFails(updateDoc(ref('12345'), { name: 'Someone else', updatedAt: serverTimestamp() })));
   await t('a client cannot delete a row', assertFails(deleteDoc(ref('12345'))));
 
+  /* ---- staff (admins/) and the staff wall's choice (config/adminShow) ---- */
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'admins', 'boss@x.org'), { role: 'admin' });
+  });
+  const staff = env.authenticatedContext('u-boss', { email: 'Boss@X.org', firebase: { sign_in_provider: 'password' } }).firestore();
+  const other = env.authenticatedContext('u-other', { email: 'other@x.org', firebase: { sign_in_provider: 'password' } }).firestore();
+  const custom = env.authenticatedContext('u-boss2', { email: 'boss@x.org', firebase: { sign_in_provider: 'custom' } }).firestore();
+  const show = (d = db) => doc(d, 'config', 'adminShow');
+  const body = (ids) => ({ ids, updatedAt: serverTimestamp() });
+  await t('staff can save the chosen videos in order', assertSucceeds(setDoc(show(staff), body(['3', '1', '2']))));
+  await t('staff can change it again', assertSucceeds(setDoc(show(staff), body(['2', '3']))));
+  await t('a signed-in account that is not staff cannot write it', assertFails(setDoc(show(other), body(['1']))));
+  await t('an anonymous kiosk cannot write it', assertFails(setDoc(show(db), body(['1']))));
+  await t('a listed email with a non-password sign-in cannot write it', assertFails(setDoc(show(custom), body(['1']))));
+  await t('nobody signed out can write it', assertFails(setDoc(show(anon), body(['1']))));
+  await t('staff cannot add other fields', assertFails(setDoc(show(staff), { ...body(['1']), note: 'x' })));
+  await t('staff cannot send a non-list', assertFails(setDoc(show(staff), body('1'))));
+  await t('staff cannot delete it', assertFails(deleteDoc(show(staff))));
+  await t('any signed-in client can read it', assertSucceeds(getDoc(show(db))));
+  await t('a signed-out client cannot read it', assertFails(getDoc(show(anon))));
+  await t('staff can read their own admins/ entry', assertSucceeds(getDoc(doc(staff, 'admins', 'boss@x.org'))));
+  await t('a non-staff account can ask about itself (and finds nothing)', assertSucceeds(getDoc(doc(other, 'admins', 'other@x.org'))));
+  await t('an account cannot read someone else\'s admins/ entry', assertFails(getDoc(doc(other, 'admins', 'boss@x.org'))));
+  await t('nobody can list admins/', assertFails(getDocs(collection(staff, 'admins'))));
+  await t('staff cannot add themselves or others to admins/', assertFails(setDoc(doc(staff, 'admins', 'new@x.org'), { role: 'admin' })));
+  await t('a non-staff account cannot make itself staff', assertFails(setDoc(doc(other, 'admins', 'other@x.org'), { role: 'admin' })));
+
   console.log(`\n${n - bad}/${n} passed`);
   await env.cleanup();
   process.exit(bad ? 1 : 0);
