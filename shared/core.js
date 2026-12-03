@@ -495,6 +495,8 @@
      newest first. Likes come from concept.likes(entry). */
   var sortMode = 'new';
   try { if (sessionStorage.getItem('dp-gallery-sort') === 'liked') sortMode = 'liked'; } catch (e) { /* ignore */ }
+  /* The staff wall opens in the order the staff set ('custom' = My order, as saved in adminShow). */
+  if (P.s === 'admin') sortMode = 'custom';
 
   function ordered() {
     if (sortMode !== 'liked' || !concept || !concept.likes) return D.gallery;
@@ -583,9 +585,13 @@
     if (P.s !== 'admin') return list;
     if (!adminReady) return [];
     if (adminEdit || adminShow == null) return list;
-    var keep = {};
-    adminShow.forEach(function (id) { keep[id] = true; });
-    return list.filter(function (e) { return keep[String(e.entry)]; });
+    var rank = {};
+    adminShow.forEach(function (id, i) { if (rank[id] == null) rank[id] = i; });
+    var kept = list.filter(function (e) { return rank[String(e.entry)] != null; });
+    if (sortMode === 'custom') {                          /* My order: the order they were saved in */
+      kept.sort(function (a, b) { return rank[String(a.entry)] - rank[String(b.entry)]; });
+    }
+    return kept;
   }
 
   DP.adminShown = function () { return adminShow ? adminShow.slice() : null; };
@@ -597,6 +603,38 @@
     if (!sharedAdmin()) { saveIds(ALOCAL, adminShow); return Promise.resolve(); }
     if (DP_STORE.mode === 'firebase') saveIds(ACACHE, adminShow);
     return DP_STORE.adminShow.write(adminShow);
+  };
+  /* Done in Choose videos: the ticked IDs, in the order to save. Videos that were already chosen keep the
+     place they had; newly ticked ones go after them, newest first like the full list. */
+  DP.adminMerge = function (picks) {
+    var out = [], seen = {};
+    (adminShow || []).forEach(function (id) { if (picks[id] && !seen[id]) { seen[id] = true; out.push(id); } });
+    D.gallery.forEach(function (e) {
+      var id = String(e.entry);
+      if (picks[id] && !seen[id]) { seen[id] = true; out.push(id); }
+    });
+    Object.keys(picks).forEach(function (id) { if (!seen[id]) { seen[id] = true; out.push(id); } });   /* not in the list now */
+    return out;
+  };
+  /* The order can be changed when videos have been chosen and are shown in My order. */
+  DP.adminCanReorder = function () {
+    return P.s === 'admin' && !P.isStatic && adminReady && !adminEdit && adminShow != null && sortMode === 'custom';
+  };
+  /* Moves video srcId to where video dstId is now (dstId null = the end). Returns a Promise<boolean>: true once
+     saved; rejects if the cloud copy could not be written (the new order still applies on this device). */
+  DP.moveAdmin = function (srcId, dstId) {
+    if (!DP.adminCanReorder()) return Promise.resolve(false);
+    srcId = String(srcId); dstId = dstId == null ? null : String(dstId);
+    if (srcId === dstId) return Promise.resolve(false);
+    var shown = wallList().map(function (e) { return String(e.entry); });
+    var from = shown.indexOf(srcId), to = dstId == null ? shown.length - 1 : shown.indexOf(dstId);
+    if (from < 0 || to < 0) return Promise.resolve(false);
+    var rest = adminShow.filter(function (id) { return shown.indexOf(id) < 0; });   /* chosen, but gone from the list */
+    shown.splice(from, 1);
+    shown.splice(to, 0, srcId);
+    var saving = DP.writeAdminShow(shown.concat(rest));
+    refreshWall();
+    return Promise.resolve(saving).then(function () { return true; });
   };
   DP.setAdminEdit = function (on) {
     adminEdit = !!on;
@@ -610,7 +648,7 @@
 
   DP.getSort = function () { return sortMode; };
   DP.setSort = function (mode, keepPage) {
-    sortMode = mode === 'liked' ? 'liked' : 'new';
+    sortMode = mode === 'liked' ? 'liked' : (mode === 'custom' && P.s === 'admin' ? 'custom' : 'new');
     if (P.s === 'gallery') {
       try { sessionStorage.setItem('dp-gallery-sort', sortMode); } catch (e) { /* ignore */ }
     }
