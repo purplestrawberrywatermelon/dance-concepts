@@ -103,6 +103,8 @@ ol {
   height: 100%;
   object-fit: contain;
   display: block;
+  /* 1 unless the item sets `fit` in data.js (used to match picture sizes) */
+  transform: scale(var(--img-scale, 1));
 }
 
 .slot--video:not(.has-media)::after {

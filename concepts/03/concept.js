@@ -33,7 +33,7 @@ DP.register({
         '<p class="head__meta">' + DP.t('dance.bpm') + ' BPM &middot; ' + DP.t('dance.len') + '</p></div>' +
       '<button class="link backbtn" data-act="back">&larr; All dances</button>' +
       '<section class="tray">' +
-        '<div class="grp"><p class="lbl">Hair</p><div class="thumbs">' + DP.each(pickable(d.hairs), function (h) {
+        '<div class="grp grp-hair"><p class="lbl">Hair</p><div class="thumbs">' + DP.each(pickable(d.hairs), function (h) {
           return '<button class="th" data-act="hair" data-id="' + h.id + '">' + DP.hairSlot(h) + '<b>' + h.title + '</b></button>';
         }) + '</div></div>' +
         '<div class="grp"><p class="lbl">Outfit</p><div class="thumbs">' + DP.each(pickable(d.outfits), function (o) {
@@ -242,7 +242,7 @@ DP.register({
         '<h1 class="name rv" style="--d:0">' + DP.t('name') + '</h1>' +
         '<dl class="facts rv" style="--d:1">' +
           '<div><dt>Dance</dt><dd>' + DP.t('dance.title') + '</dd></div>' +
-          '<div><dt>Hair</dt><dd>' + DP.t('hair.title') + '</dd></div>' +
+          '<div class="fact-hair"><dt>Hair</dt><dd>' + DP.t('hair.title') + '</dd></div>' +
           '<div><dt>Outfit</dt><dd>' + DP.t('outfit.title') + '</dd></div>' +
         '</dl>' +
         '<p class="likes rv" style="--d:2"><span class="heart heart--static" data-entry="' + DP.sel().entry + '">' +
@@ -320,7 +320,7 @@ DP.register({
         '<h1 class="name">' + DP.t('name') + '</h1>' +
         '<dl class="facts">' +
           '<div><dt>Dance</dt><dd>' + DP.t('dance.title') + '</dd></div>' +
-          '<div><dt>Hair</dt><dd>' + DP.t('hair.title') + '</dd></div>' +
+          '<div class="fact-hair"><dt>Hair</dt><dd>' + DP.t('hair.title') + '</dd></div>' +
           '<div><dt>Outfit</dt><dd>' + DP.t('outfit.title') + '</dd></div>' +
         '</dl>' +
         '<p class="pend">Your video is still being made.<br>It will appear here when it is ready.</p>' +
@@ -342,7 +342,7 @@ DP.register({
         '<p class="thx__p">Remember this ID.<br>You will need it at the other stations.</p>' +
         '<dl class="facts">' +
           '<div><dt>Dance</dt><dd>' + DP.t('dance.title') + '</dd></div>' +
-          '<div><dt>Hair</dt><dd>' + DP.t('hair.title') + '</dd></div>' +
+          '<div class="fact-hair"><dt>Hair</dt><dd>' + DP.t('hair.title') + '</dd></div>' +
           '<div><dt>Outfit</dt><dd>' + DP.t('outfit.title') + '</dd></div>' +
         '</dl>' +
         '<button type="button" class="thx__home" data-act="restart">Next person</button>' +

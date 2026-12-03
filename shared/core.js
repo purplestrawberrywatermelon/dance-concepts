@@ -178,7 +178,7 @@
         : '<video src="' + esc(o.src) + '" muted loop playsinline preload="metadata"' + (P.isStatic ? '' : ' autoplay') + '></video>';
     }
     return '<span class="slot slot--' + kind + (o.src ? ' has-media' : '') + (o.cls ? ' ' + o.cls : '') +
-      '" style="--tone:' + (o.tone || 0) + '">' + media +
+      '" style="--tone:' + (o.tone || 0) + (o.fit ? ';--img-scale:' + Number(o.fit) : '') + '">' + media +
       '<span class="slot__tag"><b>' + o.label + '</b>' + (o.sub ? '<i>' + o.sub + '</i>' : '') + '</span></span>';
   };
   DP.danceSlot = function (d, cls) {
@@ -196,7 +196,7 @@
     return DP.slot({ label: 'Dance video', sub: DP.t('dance.title'), src: d ? d.src : '', cls: cls, tone: 0 });
   };
   DP.hairSlot = function (h, cls) {
-    return DP.slot({ kind: 'image', label: 'Hair ' + h.no, src: h.src, cls: cls, tone: Number(h.no) });
+    return DP.slot({ kind: 'image', label: 'Hair ' + h.no, src: h.src, cls: cls, tone: Number(h.no), fit: h.fit });
   };
   DP.outfitSlot = function (o, cls) {
     return DP.slot({ kind: 'image', label: 'Outfit ' + o.no, src: o.src, cls: cls, tone: Number(o.no) + 1 });
@@ -245,7 +245,7 @@
     setAttr('data-dance', !!S.dance, S.dance);
     setAttr('data-hair', !!S.hair, S.hair);
     setAttr('data-outfit', !!S.outfit, S.outfit);
-    setAttr('data-ready', !!(S.hair && S.outfit));
+    setAttr('data-ready', !!((S.hair || noHair()) && S.outfit));
     setAttr('data-named', !!S.name.trim());
     /* Lets a concept scale a big name so long names still fit. */
     root.style.setProperty('--name-len', Math.max(4, S.name.trim().length));
@@ -306,7 +306,7 @@
       S.step = 'style';
     } else if (step === 'name') {
       if (!S.dance) S.dance = p.dance;
-      if (!S.hair) S.hair = p.hair;
+      if (!S.hair && !noHair()) S.hair = p.hair;
       if (!S.outfit) S.outfit = p.outfit;
       S.step = 'name';
     }
@@ -321,16 +321,23 @@
     render();
   }
 
+  /* true while the chosen dance has no hair choice (noHair in data.js) */
+  function noHair() {
+    var d = byId(D.dances, S.dance);
+    return !!(d && d.noHair);
+  }
+
   function choose(kind, id) {
     S[kind] = id;
     if (kind === 'dance') {
+      if (noHair()) S.hair = null;
       /* an outfit that is not offered for the new dance must not stay selected */
       var picked = byId(D.outfits, S.outfit);
       if (picked && picked.dances && picked.dances.indexOf(id) < 0) S.outfit = null;
     }
     if (kind === 'dance' && S.step === 'pick') S.step = 'style';
     apply();
-    if (kind !== 'dance' && S.step === 'style' && S.hair && S.outfit) {
+    if (kind !== 'dance' && S.step === 'style' && (S.hair || noHair()) && S.outfit) {
       later(function () { if (S.step === 'style') setStep('name'); }, concept.nameDelay == null ? 520 : concept.nameDelay);
     }
   }
@@ -824,11 +831,11 @@
   var creating = false;
   function createRow(btn) {
     if (P.s !== 'setup') return;
-    if (!S.name.trim() || !S.dance || !S.hair || !S.outfit || creating) return;
+    if (!S.name.trim() || !S.dance || !(S.hair || noHair()) || !S.outfit || creating) return;
     creating = true;
     var html0 = btn ? btn.innerHTML : '';
     if (btn) { btn.disabled = true; btn.textContent = 'Creating\u2026'; }
-    var pick = { dance: S.dance, hair: S.hair, outfit: S.outfit };
+    var pick = { dance: S.dance, hair: noHair() ? undefined : S.hair, outfit: S.outfit };
     /* With an ID (photo first) the person already exists: send the choice through the server.
        Without one (old flow) this page makes the row. */
     var job = S.id
@@ -924,6 +931,7 @@
       };
       S.dance = pickSel(D.dances, 'dance');
       S.hair = pickSel(D.hairs, 'hair');
+      if (noHair()) S.hair = null;
       S.outfit = pickSel(D.outfits, 'outfit');
       S.name = cleanName(q.get('name'));
       S.id = validId(q.get('id'));
@@ -935,7 +943,7 @@
       else if (step === 'name') {
         S.step = 'name';
         if (!S.dance) S.dance = p.dance;
-        if (!S.hair) S.hair = p.hair;
+        if (!S.hair && !noHair()) S.hair = p.hair;
         if (!S.outfit) S.outfit = p.outfit;
         if (!S.name && q.get('name') == null) S.name = p.name;
       } else if (S.dance) { S.step = 'style'; }

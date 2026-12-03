@@ -385,6 +385,12 @@
   display: none;
 }
 
+/* Dance 3 has no hair choice (noHair in data.js): hide the Hair row everywhere. */
+#stage[data-dance="d3"] .grp-hair,
+#stage[data-dance="d3"] .fact-hair {
+  display: none;
+}
+
 .grp-name {
   flex: 1;
   min-width: 0;

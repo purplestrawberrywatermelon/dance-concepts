@@ -22,7 +22,7 @@ window.DP_DATA = {
   dances: [
     { id: 'd1', no: '01', title: 'Stop stop it - Got7',  short: 'Stop it',  mood: 'Groovy and Energetic', bpm: 113, len: '0:10', src: 'ref/dance1/input_video.mp4', example: 'ref/dance1/output3.mp4' },
     { id: 'd2', no: '02', title: 'REDRED - CORTIS', short: 'RED', mood: 'Bold and Edgy',  bpm: 121, len: '0:10', src: 'ref/dance2/input_video.mp4', example: 'ref/dance2/output3.mp4' },
-    { id: 'd3', no: '03', title: 'You’re under arrest - ILLIT',  short: 'Arrest', mood: 'Futuristic and Playful', bpm: 73, len: '0:10', src: 'ref/dance3/video.mp4', example: 'ref/dance3/video.mp4' },
+    { id: 'd3', no: '03', title: 'You’re under arrest - ILLIT',  short: 'Arrest', mood: 'Futuristic and Playful', bpm: 73, len: '0:10', noHair: true, src: 'ref/dance3/video.mp4', example: 'ref/dance3/video.mp4' },
     { id: 'd4', no: '04', title: 'FaSHIoN - CORTIS', short: 'Fashion', galleryOnly: true }
     /* A dance that is only shown in the gallery (nobody can choose it and no one generates with it):
        add it here with `galleryOnly: true`. Its title is printed on the gallery tiles of the videos added
@@ -32,17 +32,21 @@ window.DP_DATA = {
     */
   ],
 
+  /* A dance with `noHair: true` has no hair choice: the Hair row is hidden and no hair is saved. */
   hairs: [
     { id: 'h1', no: '01', title: 'Soft Wave', short: 'Wave', src: 'ref/dance1/hair.png' },
-    { id: 'h2', no: '02', title: 'Sleek Bob', short: 'Bob',  src: 'ref/dance2/hair.png' }
+    /* `fit` scales the picture in its thumbnail (1 = as drawn). Sleek Bob is drawn larger than Soft Wave, so it is shrunk to match. */
+    { id: 'h2', no: '02', title: 'Sleek Bob', short: 'Bob',  src: 'ref/dance2/hair.png', fit: 0.83 }
   ],
 
   outfits: [
     /* `dances` lists the dances an outfit is offered for; no `dances` = offered for every dance. */
-    { id: 'o1', no: '01', title: 'Stage Black',  short: 'Black', src: 'ref/dance1/clothes.png', dances: ['d1', 'd2'] },
-    { id: 'o2', no: '02', title: 'Street Denim', short: 'Denim', src: 'ref/dance2/clothes.png', dances: ['d1', 'd2'] },
+    { id: 'o1', no: '01', title: 'Stage Black',  short: 'Black', src: 'ref/dance1/cloth1.png', dances: ['d1'] },
+    { id: 'o2', no: '02', title: 'Street Denim', short: 'Denim', src: 'ref/dance1/cloth2.png', dances: ['d1'] },
     { id: 'o3', no: '03', title: 'Army Uniform',   short: 'Army',   src: 'ref/dance3/cloth1.png', dances: ['d3'] },
-    { id: 'o4', no: '04', title: 'Police Uniform', short: 'Police', src: 'ref/dance3/cloth2.png', dances: ['d3'] }
+    { id: 'o4', no: '04', title: 'Police Uniform', short: 'Police', src: 'ref/dance3/cloth2.png', dances: ['d3'] },
+    { id: 'o5', no: '05', title: 'Grey Suit',    short: 'Suit',  src: 'ref/dance2/cloth1.png', dances: ['d2'] },
+    { id: 'o6', no: '06', title: 'Red Track',    short: 'Track', src: 'ref/dance2/cloth2.png', dances: ['d2'] }
   ],
 
   /* The participant shown on the personal result screen when nothing was
