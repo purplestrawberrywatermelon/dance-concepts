@@ -14,7 +14,13 @@
     DP_STORE.adminShow.watch(cb)                    ->  unsubscribe()
                                                         cb(ids | null) now and on every change: the IDs the
                                                         staff wall (?s=admin) keeps; null = nothing chosen yet
-    DP_STORE.adminShow.write(ids)                   ->  Promise   (shared by every device that opens ?s=admin)
+    DP_STORE.adminShow.write(ids)                   ->  Promise   (shared by every device that opens ?s=admin;
+                                                        ids are in display order; only signed-in staff may write)
+    DP_STORE.auth.required                          ->  true when ?s=admin asks for a staff sign-in (Firebase)
+    DP_STORE.auth.check()                           ->  Promise<{ email } | null>   the signed-in staff account, if any
+    DP_STORE.auth.signIn(email, password)           ->  Promise<{ email }>   rejects with code 'dp/not-admin' for an
+                                                        account that is not in admins/, or the Firebase auth/... code
+    DP_STORE.auth.signOut()                         ->  Promise
 
   Two back ends with the same API:
     firebase  shared/firebase-config.js is filled in (or ?emu=localhost for the
@@ -99,13 +105,55 @@
       if (!firebase.apps.length) firebase.initializeApp(c);
       var db = firebase.firestore(), au = firebase.auth();
       if (emu) { db.useEmulator(emu, 8080); au.useEmulator('http://' + emu + ':9099'); }
-      return au.signInAnonymously().then(function () { return { db: db }; });
+      /* Keep a staff session across page loads: wait for the saved sign-in to be restored, and only sign in
+         anonymously (everyone else) when there is none. */
+      return new Promise(function (ok) {
+        var off = au.onAuthStateChanged(function (u) { off(); ok(u); });
+      }).then(function (u) { return u || au.signInAnonymously(); })
+        .then(function () { return { db: db }; });
     });
     connecting.catch(function () { connecting = null; });   /* a failed connect can be retried */
     return connecting;
   }
 
+  /* The staff account signed in now: not anonymous, and listed in admins/<lower-case email>. null otherwise. */
+  function staffOf(c) {
+    var u = firebase.auth().currentUser;
+    if (!u || u.isAnonymous || !u.email) return Promise.resolve(null);
+    return c.db.collection('admins').doc(u.email.toLowerCase()).get()
+      .then(function (snap) { return snap.exists ? { email: u.email } : null; });
+  }
+
   var fb = {
+    auth: {
+      required: true,
+      check: function () {
+        return connect().then(staffOf).catch(function (e) {
+          if (window.console) console.warn('admin: cannot check the staff sign-in', e);
+          return null;
+        });
+      },
+      signIn: function (email, password) {
+        return connect().then(function (c) {
+          var au = firebase.auth();
+          return au.signInWithEmailAndPassword(String(email || '').trim(), String(password || ''))
+            .then(function () { return staffOf(c); })
+            .then(function (staff) {
+              if (staff) return staff;
+              /* a real account, but not staff: leave it, and go back to the anonymous session everyone uses */
+              return au.signOut().then(function () { return au.signInAnonymously(); }).then(function () {
+                var e = new Error('not an admin'); e.code = 'dp/not-admin'; throw e;
+              });
+            });
+        });
+      },
+      signOut: function () {
+        return connect().then(function () {
+          var au = firebase.auth();
+          return au.signOut().then(function () { return au.signInAnonymously(); });
+        });
+      }
+    },
     create: function (sel) {
       var data = cleanSel(sel);
       return connect().then(function (c) {
@@ -190,6 +238,12 @@
   function lread() { try { return JSON.parse(localStorage.getItem(LKEY) || '{}') || {}; } catch (e) { return {}; } }
 
   var local = {
+    auth: {                                   /* nothing to protect without Firebase */
+      required: false,
+      check: function () { return Promise.resolve({ email: 'local' }); },
+      signIn: function () { return Promise.resolve({ email: 'local' }); },
+      signOut: function () { return Promise.resolve(); }
+    },
     create: function (sel) {
       var all = lread(), id, i, d = cleanSel(sel);
       for (i = 0; i < 1000; i++) { id = randomId(); if (!all[id]) break; }
@@ -298,6 +352,12 @@
     create: function (sel) { return withTimeout(be.create(sel), 'create'); },
     get: function (id) { return withTimeout(be.get(id), 'get'); },
     watch: function (cb, n) { return be.watch(cb, n || 300); },
+    auth: {
+      required: be.auth.required,
+      check: function () { return be.auth.check(); },
+      signIn: function (email, password) { return withTimeout(be.auth.signIn(email, password), 'sign-in'); },
+      signOut: function () { return withTimeout(be.auth.signOut(), 'sign-out'); }
+    },
     adminShow: {
       watch: function (cb) { return be.adminShow.watch(cb); },
       write: function (ids) { return withTimeout(be.adminShow.write(ids), 'adminShow'); }
