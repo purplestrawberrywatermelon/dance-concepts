@@ -34,19 +34,20 @@ window.DP_DATA = {
 
   /* A dance with `noHair: true` has no hair choice: the Hair row is hidden and no hair is saved. */
   hairs: [
-    { id: 'h1', no: '01', title: 'Side Fringe', short: 'Fringe', src: 'ref/dance1/hair.png' },
-    /* `fit` scales the picture in its thumbnail (1 = as drawn). Messy Crop is drawn larger than Side Fringe, so it is shrunk to match. */
-    { id: 'h2', no: '02', title: 'Messy Crop', short: 'Crop', src: 'ref/dance2/hair.png', fit: 0.83 }
+    /* Shown in this order. `fit` scales the picture in its thumbnail (1 = as drawn). Messy Crop is drawn larger than Side Fringe, so it is shrunk to match. */
+    { id: 'h2', no: '01', title: 'Messy Crop', short: 'Crop', src: 'ref/dance2/hair.png', fit: 0.83 },
+    /* Hair and outfit go together through `pair` on the outfit (per dance). */
+    { id: 'h1', no: '02', title: 'Side Fringe', short: 'Fringe', src: 'ref/dance1/hair.png' }
   ],
 
   outfits: [
     /* `dances` lists the dances an outfit is offered for; no `dances` = offered for every dance. */
-    { id: 'o1', no: '01', title: 'Stage Black',  short: 'Black', src: 'ref/dance1/cloth1.png', dances: ['d1'] },
-    { id: 'o2', no: '02', title: 'Street Denim', short: 'Denim', src: 'ref/dance1/cloth2.png', dances: ['d1'] },
+    { id: 'o1', no: '01', title: 'Stage Black',  short: 'Black', src: 'ref/dance1/cloth1.png', dances: ['d1'], pair: 'h1' },
+    { id: 'o2', no: '02', title: 'Street Denim', short: 'Denim', src: 'ref/dance1/cloth2.png', dances: ['d1'], pair: 'h2' },
     { id: 'o3', no: '03', title: 'Army Uniform',   short: 'Army',   src: 'ref/dance3/cloth1.png', dances: ['d3'] },
     { id: 'o4', no: '04', title: 'Police Uniform', short: 'Police', src: 'ref/dance3/cloth2.png', dances: ['d3'] },
-    { id: 'o5', no: '05', title: 'Grey Suit',    short: 'Suit',  src: 'ref/dance2/cloth1.png', dances: ['d2'] },
-    { id: 'o6', no: '06', title: 'Red Track',    short: 'Track', src: 'ref/dance2/cloth2.png', dances: ['d2'] }
+    { id: 'o5', no: '05', title: 'Grey Suit',    short: 'Suit',  src: 'ref/dance2/cloth1.png', dances: ['d2'], pair: 'h2' },
+    { id: 'o6', no: '06', title: 'Red Track',    short: 'Track', src: 'ref/dance2/cloth2.png', dances: ['d2'], pair: 'h1' }
   ],
 
   /* The participant shown on the personal result screen when nothing was

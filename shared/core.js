@@ -335,6 +335,17 @@
       var picked = byId(D.outfits, S.outfit);
       if (picked && picked.dances && picked.dances.indexOf(id) < 0) S.outfit = null;
     }
+    /* a hair and the outfit that goes with it (pair on the outfit, data.js) are chosen together, in either order.
+       The pair is looked up for the dance on screen, so one hair can go with a different outfit in each dance. */
+    if (kind === 'hair') {
+      var mate = D.outfits.filter(function (o) {
+        return o.pair === id && (!o.dances || o.dances.indexOf(S.dance) >= 0);
+      })[0];
+      if (mate) S.outfit = mate.id;
+    } else if (kind === 'outfit') {
+      var own = byId(D.outfits, id);
+      if (own && own.pair && byId(D.hairs, own.pair)) S.hair = own.pair;
+    }
     if (kind === 'dance' && S.step === 'pick') S.step = 'style';
     apply();
     if (kind !== 'dance' && S.step === 'style' && (S.hair || noHair()) && S.outfit) {
