@@ -34,9 +34,9 @@ window.DP_DATA = {
 
   /* A dance with `noHair: true` has no hair choice: the Hair row is hidden and no hair is saved. */
   hairs: [
-    { id: 'h1', no: '01', title: 'Soft Wave', short: 'Wave', src: 'ref/dance1/hair.png' },
-    /* `fit` scales the picture in its thumbnail (1 = as drawn). Sleek Bob is drawn larger than Soft Wave, so it is shrunk to match. */
-    { id: 'h2', no: '02', title: 'Sleek Bob', short: 'Bob',  src: 'ref/dance2/hair.png', fit: 0.83 }
+    { id: 'h1', no: '01', title: 'Side Fringe', short: 'Fringe', src: 'ref/dance1/hair.png' },
+    /* `fit` scales the picture in its thumbnail (1 = as drawn). Messy Crop is drawn larger than Side Fringe, so it is shrunk to match. */
+    { id: 'h2', no: '02', title: 'Messy Crop', short: 'Crop', src: 'ref/dance2/hair.png', fit: 0.83 }
   ],
 
   outfits: [
