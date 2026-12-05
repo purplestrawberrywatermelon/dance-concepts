@@ -324,8 +324,10 @@ DP.register({
           '<div><dt>Outfit</dt><dd>' + DP.t('outfit.title') + '</dd></div>' +
         '</dl>' +
         '<p class="pend">Your video is still being made.<br>It will appear here when it is ready.</p>' +
-        '<div class="keep"><span class="qr" data-qr role="img" aria-label="QR code to download this video"></span>' +
-          '<p>Scan to download your video.</p></div>' +
+        '<div class="keep">' +
+          '<div class="keep__row"><span class="qr" data-qr role="img" aria-label="QR code to download this video"></span>' +
+            '<p>Scan to download your video.</p></div>' +
+          '<p class="keep-note">All your data including this generated video will be deleted after the event. Please download your idol video before 09 Dec, 10pm.</p></div>' +
         '<button type="button" class="thx__home next" data-k="next">Back to search</button>' +
       '</section></div>';
   },
